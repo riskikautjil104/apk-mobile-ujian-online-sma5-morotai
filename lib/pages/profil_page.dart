@@ -4,10 +4,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import '../config/morotai_colors.dart';
 import '../config/api_config.dart';
+import '../widgets/shimmer_skeleton.dart';
 
 // ProfilPage tidak punya Scaffold/AppBar sendiri
 // karena sudah dirender di dalam IndexedStack DashboardPage
 class ProfilPage extends StatefulWidget {
+  const ProfilPage({super.key});
+
   @override
   State<ProfilPage> createState() => _ProfilPageState();
 }
@@ -24,7 +27,10 @@ class _ProfilPageState extends State<ProfilPage> {
   }
 
   Future<void> _fetchProfil() async {
-    setState(() { _loading = true; _error = null; });
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('token') ?? '';
@@ -62,9 +68,15 @@ class _ProfilPageState extends State<ProfilPage> {
             decoration: BoxDecoration(
               color: MorotaiColors.ocean,
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: MorotaiColors.shallows.withOpacity(0.4)),
+              border: Border.all(
+                color: MorotaiColors.shallows.withOpacity(0.4),
+              ),
               boxShadow: [
-                BoxShadow(color: MorotaiColors.lagoon.withOpacity(0.15), blurRadius: 28, offset: const Offset(0, 8)),
+                BoxShadow(
+                  color: MorotaiColors.lagoon.withOpacity(0.15),
+                  blurRadius: 28,
+                  offset: const Offset(0, 8),
+                ),
               ],
             ),
             child: Column(
@@ -77,18 +89,27 @@ class _ProfilPageState extends State<ProfilPage> {
                     const SizedBox(width: 10),
                     const Text(
                       'Edit Profil',
-                      style: TextStyle(color: MorotaiColors.textWhite, fontSize: 18, fontWeight: FontWeight.w800),
+                      style: TextStyle(
+                        color: MorotaiColors.textWhite,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     const Spacer(),
                     GestureDetector(
                       onTap: () => Navigator.of(ctx).pop(),
                       child: Container(
-                        width: 30, height: 30,
+                        width: 30,
+                        height: 30,
                         decoration: BoxDecoration(
                           color: MorotaiColors.shallows.withOpacity(0.3),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(Icons.close_rounded, color: MorotaiColors.textMuted, size: 16),
+                        child: const Icon(
+                          Icons.close_rounded,
+                          color: MorotaiColors.textMuted,
+                          size: 16,
+                        ),
                       ),
                     ),
                   ],
@@ -96,23 +117,49 @@ class _ProfilPageState extends State<ProfilPage> {
                 const SizedBox(height: 20),
 
                 // Nama
-                const Text('Nama', style: TextStyle(color: MorotaiColors.textMuted, fontSize: 12, fontWeight: FontWeight.w600)),
+                const Text(
+                  'Nama',
+                  style: TextStyle(
+                    color: MorotaiColors.textMuted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 const SizedBox(height: 6),
                 TextField(
                   controller: nameCtrl,
-                  style: const TextStyle(color: MorotaiColors.textWhite, fontSize: 14),
-                  decoration: _dialogInputDecor('Nama lengkap', Icons.person_outline_rounded),
+                  style: const TextStyle(
+                    color: MorotaiColors.textWhite,
+                    fontSize: 14,
+                  ),
+                  decoration: _dialogInputDecor(
+                    'Nama lengkap',
+                    Icons.person_outline_rounded,
+                  ),
                 ),
                 const SizedBox(height: 14),
 
                 // Telepon
-                const Text('Telepon', style: TextStyle(color: MorotaiColors.textMuted, fontSize: 12, fontWeight: FontWeight.w600)),
+                const Text(
+                  'Telepon',
+                  style: TextStyle(
+                    color: MorotaiColors.textMuted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 const SizedBox(height: 6),
                 TextField(
                   controller: phoneCtrl,
                   keyboardType: TextInputType.phone,
-                  style: const TextStyle(color: MorotaiColors.textWhite, fontSize: 14),
-                  decoration: _dialogInputDecor('Nomor telepon', Icons.phone_outlined),
+                  style: const TextStyle(
+                    color: MorotaiColors.textWhite,
+                    fontSize: 14,
+                  ),
+                  decoration: _dialogInputDecor(
+                    'Nomor telepon',
+                    Icons.phone_outlined,
+                  ),
                 ),
                 const SizedBox(height: 24),
 
@@ -121,12 +168,18 @@ class _ProfilPageState extends State<ProfilPage> {
                   children: [
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: saving ? null : () => Navigator.of(ctx).pop(),
+                        onPressed: saving
+                            ? null
+                            : () => Navigator.of(ctx).pop(),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: MorotaiColors.textMuted,
-                          side: BorderSide(color: MorotaiColors.shallows.withOpacity(0.4)),
+                          side: BorderSide(
+                            color: MorotaiColors.shallows.withOpacity(0.4),
+                          ),
                           padding: const EdgeInsets.symmetric(vertical: 13),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                         child: const Text('Batal'),
                       ),
@@ -150,14 +203,23 @@ class _ProfilPageState extends State<ProfilPage> {
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 13),
                           elevation: 0,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                         child: saving
                             ? const SizedBox(
-                                width: 18, height: 18,
-                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2,
+                                ),
                               )
-                            : const Text('Simpan', style: TextStyle(fontWeight: FontWeight.w700)),
+                            : const Text(
+                                'Simpan',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
                       ),
                     ),
                   ],
@@ -170,7 +232,11 @@ class _ProfilPageState extends State<ProfilPage> {
     );
   }
 
-  Future<void> _updateProfil(BuildContext dialogCtx, String name, String phone) async {
+  Future<void> _updateProfil(
+    BuildContext dialogCtx,
+    String name,
+    String phone,
+  ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('token') ?? '';
@@ -183,7 +249,8 @@ class _ProfilPageState extends State<ProfilPage> {
         body: jsonEncode({'name': name, 'phone': phone}),
       );
       final data = jsonDecode(res.body);
-      if (res.statusCode == 200 && (data['success'] == true || data['message'] != null)) {
+      if (res.statusCode == 200 &&
+          (data['success'] == true || data['message'] != null)) {
         Navigator.of(dialogCtx).pop();
         await _fetchProfil();
         if (mounted) {
@@ -192,7 +259,9 @@ class _ProfilPageState extends State<ProfilPage> {
               content: const Text('✅ Profil berhasil diperbarui'),
               backgroundColor: MorotaiColors.ocean,
               behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
           );
         }
@@ -235,11 +304,20 @@ class _ProfilPageState extends State<ProfilPage> {
             children: [
               const Text('🚪', style: TextStyle(fontSize: 38)),
               const SizedBox(height: 12),
-              const Text('Keluar dari Akun?',
-                  style: TextStyle(color: MorotaiColors.textWhite, fontSize: 18, fontWeight: FontWeight.w700)),
+              const Text(
+                'Keluar dari Akun?',
+                style: TextStyle(
+                  color: MorotaiColors.textWhite,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               const SizedBox(height: 6),
-              const Text('Kamu yakin ingin logout?',
-                  style: TextStyle(color: MorotaiColors.textMuted, fontSize: 13), textAlign: TextAlign.center),
+              const Text(
+                'Kamu yakin ingin logout?',
+                style: TextStyle(color: MorotaiColors.textMuted, fontSize: 13),
+                textAlign: TextAlign.center,
+              ),
               const SizedBox(height: 22),
               Row(
                 children: [
@@ -248,9 +326,13 @@ class _ProfilPageState extends State<ProfilPage> {
                       onPressed: () => Navigator.of(ctx).pop(false),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: MorotaiColors.textMuted,
-                        side: BorderSide(color: MorotaiColors.shallows.withOpacity(0.4)),
+                        side: BorderSide(
+                          color: MorotaiColors.shallows.withOpacity(0.4),
+                        ),
                         padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                       child: const Text('Batal'),
                     ),
@@ -264,9 +346,14 @@ class _ProfilPageState extends State<ProfilPage> {
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         elevation: 0,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
-                      child: const Text('Logout', style: TextStyle(fontWeight: FontWeight.w700)),
+                      child: const Text(
+                        'Logout',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ),
                 ],
@@ -297,11 +384,7 @@ class _ProfilPageState extends State<ProfilPage> {
     if (_loading) {
       return Container(
         color: MorotaiColors.abyssal,
-        child: const Center(
-          child: CircularProgressIndicator(
-            valueColor: AlwaysStoppedAnimation<Color>(MorotaiColors.sky),
-          ),
-        ),
+        child: Center(child: ProfilShimmer()),
       );
     }
 
@@ -314,7 +397,10 @@ class _ProfilPageState extends State<ProfilPage> {
             children: [
               const Text('🌪️', style: TextStyle(fontSize: 40)),
               const SizedBox(height: 12),
-              Text(_error!, style: const TextStyle(color: MorotaiColors.textMuted)),
+              Text(
+                _error!,
+                style: const TextStyle(color: MorotaiColors.textMuted),
+              ),
               const SizedBox(height: 14),
               ElevatedButton.icon(
                 onPressed: _fetchProfil,
@@ -324,7 +410,9 @@ class _ProfilPageState extends State<ProfilPage> {
                   backgroundColor: MorotaiColors.lagoon,
                   foregroundColor: Colors.white,
                   elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
               ),
             ],
@@ -333,7 +421,7 @@ class _ProfilPageState extends State<ProfilPage> {
       );
     }
 
-    final p = _profil!;
+    final p = _profil ?? {};
     final name = p['name'] ?? 'Siswa';
     final initial = name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'S';
 
@@ -360,28 +448,43 @@ class _ProfilPageState extends State<ProfilPage> {
                     alignment: Alignment.bottomRight,
                     children: [
                       Container(
-                        width: 80, height: 80,
+                        width: 80,
+                        height: 80,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: Colors.white.withOpacity(0.15),
-                          border: Border.all(color: Colors.white.withOpacity(0.4), width: 2.5),
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.4),
+                            width: 2.5,
+                          ),
                         ),
                         child: Center(
-                          child: Text(initial,
-                              style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w900)),
+                          child: Text(
+                            initial,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 32,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
                         ),
                       ),
                       // Tombol edit kecil di pojok avatar
                       GestureDetector(
                         onTap: _showEditDialog,
                         child: Container(
-                          width: 26, height: 26,
+                          width: 26,
+                          height: 26,
                           decoration: BoxDecoration(
                             color: MorotaiColors.lagoon,
                             shape: BoxShape.circle,
                             border: Border.all(color: Colors.white, width: 2),
                           ),
-                          child: const Icon(Icons.edit_rounded, color: Colors.white, size: 13),
+                          child: const Icon(
+                            Icons.edit_rounded,
+                            color: Colors.white,
+                            size: 13,
+                          ),
                         ),
                       ),
                     ],
@@ -389,20 +492,31 @@ class _ProfilPageState extends State<ProfilPage> {
                   const SizedBox(height: 12),
                   Text(
                     name,
-                    style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                   const SizedBox(height: 3),
                   Text(
                     p['email'] ?? '-',
-                    style: TextStyle(color: Colors.white.withOpacity(0.72), fontSize: 12),
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.72),
+                      fontSize: 12,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      _headerBadge(p['nis'] != null ? 'NIS: ${p['nis']}' : 'Siswa'),
+                      _headerBadge(
+                        p['nis'] != null ? 'NIS: ${p['nis']}' : 'Siswa',
+                      ),
                       const SizedBox(width: 8),
-                      _headerBadge(p['class']?['name'] ?? p['class_name'] ?? '-'),
+                      _headerBadge(
+                        p['class']?['name'] ?? p['class_name'] ?? '-',
+                      ),
                     ],
                   ),
                 ],
@@ -416,15 +530,25 @@ class _ProfilPageState extends State<ProfilPage> {
                 decoration: BoxDecoration(
                   color: MorotaiColors.ocean,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: MorotaiColors.shallows.withOpacity(0.35)),
+                  border: Border.all(
+                    color: MorotaiColors.shallows.withOpacity(0.35),
+                  ),
                 ),
                 child: Column(
                   children: [
                     _infoRow(Icons.badge_outlined, 'NIS', p['nis'] ?? '-'),
                     _divider(),
-                    _infoRow(Icons.phone_outlined, 'Telepon', p['phone']?.isNotEmpty == true ? p['phone'] : '-'),
+                    _infoRow(
+                      Icons.phone_outlined,
+                      'Telepon',
+                      p['phone']?.isNotEmpty == true ? p['phone'] : '-',
+                    ),
                     _divider(),
-                    _infoRow(Icons.class_outlined, 'Kelas', p['class']?['name'] ?? p['class_name'] ?? '-'),
+                    _infoRow(
+                      Icons.class_outlined,
+                      'Kelas',
+                      p['class']?['name'] ?? p['class_name'] ?? '-',
+                    ),
                     _divider(),
                     _infoRow(Icons.email_outlined, 'Email', p['email'] ?? '-'),
                   ],
@@ -441,12 +565,17 @@ class _ProfilPageState extends State<ProfilPage> {
                 child: ElevatedButton.icon(
                   onPressed: _showEditDialog,
                   icon: const Icon(Icons.edit_rounded, size: 17),
-                  label: const Text('Edit Profil', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                  label: const Text(
+                    'Edit Profil',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: MorotaiColors.lagoon,
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
                 ),
               ),
@@ -461,13 +590,20 @@ class _ProfilPageState extends State<ProfilPage> {
                 child: ElevatedButton.icon(
                   onPressed: _logout,
                   icon: const Icon(Icons.logout_rounded, size: 17),
-                  label: const Text('Keluar', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                  label: const Text(
+                    'Keluar',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: MorotaiColors.coral.withOpacity(0.12),
                     foregroundColor: MorotaiColors.coral,
                     elevation: 0,
-                    side: BorderSide(color: MorotaiColors.coral.withOpacity(0.35)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    side: BorderSide(
+                      color: MorotaiColors.coral.withOpacity(0.35),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
                 ),
               ),
@@ -486,7 +622,14 @@ class _ProfilPageState extends State<ProfilPage> {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Colors.white.withOpacity(0.25)),
       ),
-      child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 
@@ -496,7 +639,8 @@ class _ProfilPageState extends State<ProfilPage> {
       child: Row(
         children: [
           Container(
-            width: 36, height: 36,
+            width: 36,
+            height: 36,
             decoration: BoxDecoration(
               color: MorotaiColors.lagoon.withOpacity(0.12),
               borderRadius: BorderRadius.circular(10),
@@ -508,9 +652,23 @@ class _ProfilPageState extends State<ProfilPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: const TextStyle(color: MorotaiColors.textDim, fontSize: 11, fontWeight: FontWeight.w500)),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: MorotaiColors.textDim,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
                 const SizedBox(height: 2),
-                Text(value, style: const TextStyle(color: MorotaiColors.textWhite, fontSize: 14, fontWeight: FontWeight.w600)),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    color: MorotaiColors.textWhite,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ],
             ),
           ),
@@ -519,8 +677,11 @@ class _ProfilPageState extends State<ProfilPage> {
     );
   }
 
-  Widget _divider() =>
-      Divider(height: 1, color: MorotaiColors.shallows.withOpacity(0.2), indent: 68);
+  Widget _divider() => Divider(
+    height: 1,
+    color: MorotaiColors.shallows.withOpacity(0.2),
+    indent: 68,
+  );
 
   InputDecoration _dialogInputDecor(String hint, IconData icon) {
     return InputDecoration(

@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import '../config/morotai_colors.dart';
 
 class OnboardingPage extends StatefulWidget {
+  const OnboardingPage({super.key});
+
   @override
   State<OnboardingPage> createState() => _OnboardingPageState();
 }

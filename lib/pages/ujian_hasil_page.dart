@@ -2,29 +2,40 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:printing/printing.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 import 'dart:convert';
 import '../config/morotai_colors.dart';
 import '../config/api_config.dart';
+import '../widgets/ck_editor_content.dart';
 
 class UjianHasilPage extends StatefulWidget {
+  const UjianHasilPage({super.key});
+
   @override
   State<UjianHasilPage> createState() => _UjianHasilPageState();
 }
 
 class _UjianHasilPageState extends State<UjianHasilPage> {
   bool _loading = true;
+  bool _loadingPrint = false;
   String? _error;
 
   Map<String, dynamic>? _ujianInfo;
-  Map<String, dynamic>? _hasil;
+  Map<String, dynamic>? _siswa;
+  Map<String, dynamic>? _ujianDetail;
+  Map<String, dynamic>? _ringkasan;
   List<dynamic> _soal = [];
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_ujianInfo == null) {
-      _ujianInfo =
-          ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>;
+      final args =
+          ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>? ??
+          {};
+      _ujianInfo = args;
       _fetchData();
     }
   }
@@ -39,71 +50,31 @@ class _UjianHasilPageState extends State<UjianHasilPage> {
       _loading = true;
       _error = null;
     });
-
     try {
       final token = await _getToken();
-      final id = _ujianInfo!['id'];
-
-      // Fetch detail ujian (untuk dapat soal)
-      final resDetail = await http.get(
-        Uri.parse('${ApiConfig.baseUrl}/api/siswa/ujian/$id'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-
-      // Fetch hasil ujian (untuk nilai akhir dan jawaban siswa)
-      final resHasil = await http.get(
-        Uri.parse('${ApiConfig.baseUrl}/api/siswa/ujian/$id/hasil'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-
-      final dataDetail = jsonDecode(resDetail.body);
-      final dataHasil = jsonDecode(resHasil.body);
-
-      print('=== DEBUG DETAIL ===');
-      print(dataDetail);
-      print('=== DEBUG HASIL ===');
-      print(dataHasil);
-
-      if (resDetail.statusCode == 200 && dataDetail['success'] == true) {
-        final detail = dataDetail['data'];
-        final questions = detail['questions'] ?? [];
-
-        // Gabungkan data soal dengan jawaban siswa dari endpoint hasil
-        List<dynamic> mergedQuestions = [];
-
-        if (dataHasil['success'] == true && dataHasil['data'] != null) {
-          final hasilData = dataHasil['data'];
-          final jawabanList = hasilData['answers'] ?? []; // Asumsi struktur API
-
-          for (var soal in questions) {
-            final soalId = soal['id'];
-            // Cari jawaban siswa untuk soal ini
-            final jawabanSiswa = jawabanList.firstWhere(
-              (j) => j['question_id'] == soalId,
-              orElse: () => null,
-            );
-
-            if (jawabanSiswa != null) {
-              // Tambahkan data jawaban ke soal
-              soal['student_answer'] = jawabanSiswa['answer'];
-              soal['student_sig'] = jawabanSiswa['sig']; // Field signature
-              soal['is_correct'] = jawabanSiswa['is_correct'];
-              soal['score'] = jawabanSiswa['score'];
-            }
-
-            mergedQuestions.add(soal);
-          }
-        }
-
+      final examId = _ujianInfo?['exam_id'] ?? _ujianInfo?['id'] ?? 0;
+      if (examId == 0) {
         setState(() {
-          _soal = mergedQuestions.isNotEmpty ? mergedQuestions : questions;
-          _hasil = dataHasil['success'] == true ? dataHasil['data'] : {};
+          _error = 'ID ujian tidak valid';
+          _loading = false;
+        });
+        return;
+      }
+      final res = await http.get(
+        Uri.parse('${ApiConfig.baseUrl}/api/siswa/ujian/$examId/cetak'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      final data = jsonDecode(res.body);
+      if (res.statusCode == 200 && data['success'] == true) {
+        final d = data['data'];
+        setState(() {
+          _siswa = d['siswa'];
+          _ujianDetail = d['ujian'];
+          _ringkasan = d['ringkasan'];
+          _soal = d['soal'] ?? [];
         });
       } else {
-        setState(() {
-          _soal = [];
-          _hasil = dataHasil['success'] == true ? dataHasil['data'] : {};
-        });
+        setState(() => _error = data['message'] ?? 'Gagal memuat hasil ujian');
       }
     } catch (e) {
       setState(() => _error = 'Error: $e');
@@ -112,57 +83,861 @@ class _UjianHasilPageState extends State<UjianHasilPage> {
     }
   }
 
-  // Future<void> _fetchData() async {
-  //   setState(() {
-  //     _loading = true;
-  //     _error = null;
-  //   });
-
+  // ── GENERATE & PRINT PDF ──
+  // Future<void> _cetakHasil() async {
+  //   setState(() => _loadingPrint = true);
   //   try {
-  //     final token = await _getToken();
-  //     final id = _ujianInfo!['id'];
+  //     final doc = pw.Document();
+  //     final font = await PdfGoogleFonts.nunitoRegular();
+  //     final fontBold = await PdfGoogleFonts.nunitoBold();
+  //     final fontBlack = await PdfGoogleFonts.nunitoExtraBold();
 
-  //     // Fetch detail ujian (untuk dapat soal)
-  //     final resDetail = await http.get(
-  //       Uri.parse('${ApiConfig.baseUrl}/api/siswa/ujian/$id'),
-  //       headers: {'Authorization': 'Bearer $token'},
+  //     final nilai = _ringkasan?['nilai_total'];
+  //     final benar = _ringkasan?['jawaban_benar'] ?? 0;
+  //     final salah = _ringkasan?['jawaban_salah'] ?? 0;
+  //     final totalPg = _ringkasan?['total_soal_pg'] ?? 0;
+  //     final totalEssay = _ringkasan?['total_soal_essay'] ?? 0;
+  //     final namaSiswa = _siswa?['nama'] ?? '-';
+  //     final nis = _siswa?['nis'] ?? '-';
+  //     final kelas = _siswa?['kelas'] ?? '-';
+  //     final namaUjian = _ujianDetail?['nama'] ?? '-';
+  //     final mapel = _ujianDetail?['mapel'] ?? '-';
+  //     final tanggal = _ujianDetail?['tanggal'] ?? '-';
+
+  //     // Warna tema
+  //     final colorPrimary = PdfColor.fromHex('#0077B6');
+  //     final colorSuccess = PdfColor.fromHex('#2D9B5A');
+  //     final colorDanger = PdfColor.fromHex('#E05252');
+  //     final colorWarning = PdfColor.fromHex('#E0A050');
+  //     final colorBg = PdfColor.fromHex('#F0F6FF');
+  //     final colorHeaderBg = PdfColor.fromHex('#0077B6');
+  //     final colorWhite = PdfColors.white;
+  //     final colorText = PdfColor.fromHex('#1A2B3C');
+  //     final colorMuted = PdfColor.fromHex('#6B7C93');
+  //     final colorBorder = PdfColor.fromHex('#C8D8EA');
+
+  //     // Pisahkan soal PG dan Essay
+  //     final soalPg = _soal
+  //         .where((s) => (s['tipe'] ?? 'pg') != 'essay')
+  //         .toList();
+  //     final soalEssay = _soal
+  //         .where((s) => (s['tipe'] ?? '') == 'essay')
+  //         .toList();
+
+  //     doc.addPage(
+  //       pw.MultiPage(
+  //         pageFormat: PdfPageFormat.a4,
+  //         margin: const pw.EdgeInsets.all(32),
+  //         header: (ctx) => _buildPdfHeader(
+  //           font: font,
+  //           fontBold: fontBold,
+  //           fontBlack: fontBlack,
+  //           namaUjian: namaUjian,
+  //           mapel: mapel,
+  //           tanggal: tanggal,
+  //           namaSiswa: namaSiswa,
+  //           nis: nis,
+  //           kelas: kelas,
+  //           nilai: nilai,
+  //           benar: benar,
+  //           salah: salah,
+  //           totalPg: totalPg,
+  //           totalEssay: totalEssay,
+  //           colorPrimary: colorPrimary,
+  //           colorSuccess: colorSuccess,
+  //           colorDanger: colorDanger,
+  //           colorWarning: colorWarning,
+  //           colorBg: colorBg,
+  //           colorHeaderBg: colorHeaderBg,
+  //           colorWhite: colorWhite,
+  //           colorText: colorText,
+  //           colorMuted: colorMuted,
+  //           colorBorder: colorBorder,
+  //         ),
+  //         build: (ctx) => [
+  //           // ── Soal PG ──
+  //           if (soalPg.isNotEmpty) ...[
+  //             pw.SizedBox(height: 16),
+  //             _sectionTitle('Bagian A — Pilihan Ganda', colorPrimary, fontBold),
+  //             pw.SizedBox(height: 8),
+  //             ...soalPg.asMap().entries.map(
+  //               (e) => _buildPdfSoalPg(
+  //                 e.key,
+  //                 e.value,
+  //                 font: font,
+  //                 fontBold: fontBold,
+  //                 colorSuccess: colorSuccess,
+  //                 colorDanger: colorDanger,
+  //                 colorBg: colorBg,
+  //                 colorText: colorText,
+  //                 colorMuted: colorMuted,
+  //                 colorBorder: colorBorder,
+  //                 colorWhite: colorWhite,
+  //               ),
+  //             ),
+  //           ],
+
+  //           // ── Soal Essay ──
+  //           if (soalEssay.isNotEmpty) ...[
+  //             pw.SizedBox(height: 16),
+  //             _sectionTitle('Bagian B — Essay', colorWarning, fontBold),
+  //             pw.SizedBox(height: 8),
+  //             ...soalEssay.asMap().entries.map(
+  //               (e) => _buildPdfSoalEssay(
+  //                 e.key,
+  //                 e.value,
+  //                 font: font,
+  //                 fontBold: fontBold,
+  //                 colorWarning: colorWarning,
+  //                 colorBg: colorBg,
+  //                 colorText: colorText,
+  //                 colorMuted: colorMuted,
+  //                 colorBorder: colorBorder,
+  //                 colorWhite: colorWhite,
+  //               ),
+  //             ),
+  //           ],
+
+  //           // ── Footer ──
+  //           pw.SizedBox(height: 24),
+  //           pw.Divider(color: colorBorder),
+  //           pw.SizedBox(height: 6),
+  //           pw.Text(
+  //             'Dicetak otomatis oleh SIMORO SMANLI • ${DateTime.now().day}-${DateTime.now().month}-${DateTime.now().year}',
+  //             style: pw.TextStyle(font: font, fontSize: 8, color: colorMuted),
+  //             textAlign: pw.TextAlign.center,
+  //           ),
+  //         ],
+  //       ),
   //     );
 
-  //     // Fetch hasil ujian (untuk nilai akhir)
-  //     final resHasil = await http.get(
-  //       Uri.parse('${ApiConfig.baseUrl}/api/siswa/ujian/$id/hasil'),
-  //       headers: {'Authorization': 'Bearer $token'},
+  //     await Printing.layoutPdf(
+  //       onLayout: (format) async => doc.save(),
+  //       name: 'Hasil Ujian - $namaUjian',
   //     );
-
-  //     final dataDetail = jsonDecode(resDetail.body);
-  //     final dataHasil = jsonDecode(resHasil.body);
-
-  //     print('=== DEBUG DETAIL ===');
-  //     print(dataDetail);
-  //     print('=== DEBUG HASIL ===');
-  //     print(dataHasil);
-
-  //     if (resDetail.statusCode == 200 && dataDetail['success'] == true) {
-  //       final detail = dataDetail['data'];
-  //       final questions = detail['questions'] ?? [];
-
-  //       setState(() {
-  //         _soal = questions;
-  //         _hasil = dataHasil['success'] == true ? dataHasil['data'] : {};
-  //       });
-  //     } else {
-  //       // Kalau detail gagal, coba ambil hasil saja
-  //       setState(() {
-  //         _soal = [];
-  //         _hasil = dataHasil['success'] == true ? dataHasil['data'] : {};
-  //       });
-  //     }
   //   } catch (e) {
-  //     setState(() => _error = 'Error: $e');
+  //     _showSnack('Gagal generate PDF: $e');
   //   } finally {
-  //     setState(() => _loading = false);
+  //     setState(() => _loadingPrint = false);
   //   }
   // }
+  Future<void> _cetakHasil() async {
+  setState(() => _loadingPrint = true);
+  try {
+    final token = await _getToken();
+    final examId = _ujianInfo?['exam_id'] ?? _ujianInfo?['id'];
+    if (examId == null) {
+      _showSnack('ID ujian tidak ditemukan');
+      return;
+    }
+
+    // Minta signed URL dari API
+    final res = await http.get(
+      Uri.parse('${ApiConfig.baseUrl}/api/siswa/ujian/$examId/cetak-url'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+
+    final data = jsonDecode(res.body);
+    if (data['success'] == true) {
+      final pdfUrl = data['url'] as String;
+      if (!mounted) return;
+      // Buka WebView in-app
+      Navigator.pushNamed(context, '/ujian-cetak', arguments: pdfUrl);
+    } else {
+      _showSnack(data['message'] ?? 'Gagal mendapatkan URL cetak');
+    }
+  } catch (e) {
+    _showSnack('Error: $e');
+  } finally {
+    setState(() => _loadingPrint = false);
+  }
+}
+
+  // ── PDF Header (muncul di setiap halaman) ──
+  pw.Widget _buildPdfHeader({
+    required pw.Font font,
+    required pw.Font fontBold,
+    required pw.Font fontBlack,
+    required String namaUjian,
+    required String mapel,
+    required String tanggal,
+    required String namaSiswa,
+    required String nis,
+    required String kelas,
+    required dynamic nilai,
+    required dynamic benar,
+    required dynamic salah,
+    required dynamic totalPg,
+    required dynamic totalEssay,
+    required PdfColor colorPrimary,
+    required PdfColor colorSuccess,
+    required PdfColor colorDanger,
+    required PdfColor colorWarning,
+    required PdfColor colorBg,
+    required PdfColor colorHeaderBg,
+    required PdfColor colorWhite,
+    required PdfColor colorText,
+    required PdfColor colorMuted,
+    required PdfColor colorBorder,
+  }) {
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        // Header sekolah
+        pw.Container(
+          width: double.infinity,
+          padding: const pw.EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: pw.BoxDecoration(
+            color: colorHeaderBg,
+            borderRadius: pw.BorderRadius.circular(8),
+          ),
+          child: pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    'SMA Negeri 5 Kab Pulau Morotai',
+                    style: pw.TextStyle(
+                      font: fontBlack,
+                      fontSize: 13,
+                      color: colorWhite,
+                    ),
+                  ),
+                  pw.SizedBox(height: 2),
+                  pw.Text(
+                    'SIMORO SMANLI — Sistem Informasi Ujian Online',
+                    style: pw.TextStyle(
+                      font: font,
+                      fontSize: 9,
+                      color: colorWhite,
+                    ),
+                  ),
+                ],
+              ),
+              pw.Container(
+                padding: const pw.EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: pw.BoxDecoration(
+                  color: colorWhite,
+                  borderRadius: pw.BorderRadius.circular(6),
+                ),
+                child: pw.Text(
+                  'LEMBAR HASIL UJIAN',
+                  style: pw.TextStyle(
+                    font: fontBold,
+                    fontSize: 9,
+                    color: colorWhite,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        pw.SizedBox(height: 10),
+
+        // Info siswa + ujian
+        pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            // Identitas siswa
+            pw.Expanded(
+              child: pw.Container(
+                padding: const pw.EdgeInsets.all(10),
+                decoration: pw.BoxDecoration(
+                  color: colorBg,
+                  borderRadius: pw.BorderRadius.circular(6),
+                  border: pw.Border.all(color: colorBorder),
+                ),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      'Identitas Siswa',
+                      style: pw.TextStyle(
+                        font: fontBold,
+                        fontSize: 9,
+                        color: colorPrimary,
+                      ),
+                    ),
+                    pw.Divider(color: colorBorder, height: 8),
+                    _infoRow(
+                      'Nama',
+                      namaSiswa,
+                      font,
+                      fontBold,
+                      colorText,
+                      colorMuted,
+                    ),
+                    _infoRow('NIS', nis, font, fontBold, colorText, colorMuted),
+                    _infoRow(
+                      'Kelas',
+                      kelas,
+                      font,
+                      fontBold,
+                      colorText,
+                      colorMuted,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            pw.SizedBox(width: 10),
+            // Identitas ujian
+            pw.Expanded(
+              child: pw.Container(
+                padding: const pw.EdgeInsets.all(10),
+                decoration: pw.BoxDecoration(
+                  color: colorBg,
+                  borderRadius: pw.BorderRadius.circular(6),
+                  border: pw.Border.all(color: colorBorder),
+                ),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      'Detail Ujian',
+                      style: pw.TextStyle(
+                        font: fontBold,
+                        fontSize: 9,
+                        color: colorPrimary,
+                      ),
+                    ),
+                    pw.Divider(color: colorBorder, height: 8),
+                    _infoRow(
+                      'Ujian',
+                      namaUjian,
+                      font,
+                      fontBold,
+                      colorText,
+                      colorMuted,
+                    ),
+                    _infoRow(
+                      'Mapel',
+                      mapel,
+                      font,
+                      fontBold,
+                      colorText,
+                      colorMuted,
+                    ),
+                    _infoRow(
+                      'Tanggal',
+                      tanggal,
+                      font,
+                      fontBold,
+                      colorText,
+                      colorMuted,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            pw.SizedBox(width: 10),
+            // Nilai
+            pw.Container(
+              width: 100,
+              padding: const pw.EdgeInsets.all(10),
+              decoration: pw.BoxDecoration(
+                color: nilai != null ? colorSuccess : colorWarning,
+                borderRadius: pw.BorderRadius.circular(8),
+              ),
+              child: pw.Column(
+                children: [
+                  pw.Text(
+                    nilai != null ? '$nilai' : '?',
+                    style: pw.TextStyle(
+                      font: fontBlack,
+                      fontSize: 32,
+                      color: colorWhite,
+                    ),
+                    textAlign: pw.TextAlign.center,
+                  ),
+                  pw.Text(
+                    nilai != null ? 'Nilai Akhir' : 'Belum Dinilai',
+                    style: pw.TextStyle(
+                      font: font,
+                      fontSize: 8,
+                      color: colorWhite,
+                    ),
+                    textAlign: pw.TextAlign.center,
+                  ),
+                  pw.SizedBox(height: 6),
+                  pw.Divider(color: colorWhite),
+                  pw.SizedBox(height: 4),
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceEvenly,
+                    children: [
+                      pw.Column(
+                        children: [
+                          pw.Text(
+                            '$benar',
+                            style: pw.TextStyle(
+                              font: fontBold,
+                              fontSize: 11,
+                              color: colorWhite,
+                            ),
+                          ),
+                          pw.Text(
+                            'Benar',
+                            style: pw.TextStyle(
+                              font: font,
+                              fontSize: 7,
+                              color: colorWhite,
+                            ),
+                          ),
+                        ],
+                      ),
+                      pw.Column(
+                        children: [
+                          pw.Text(
+                            '$salah',
+                            style: pw.TextStyle(
+                              font: fontBold,
+                              fontSize: 11,
+                              color: colorWhite,
+                            ),
+                          ),
+                          pw.Text(
+                            'Salah',
+                            style: pw.TextStyle(
+                              font: font,
+                              fontSize: 7,
+                              color: colorWhite,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        pw.SizedBox(height: 6),
+      ],
+    );
+  }
+
+  pw.Widget _infoRow(
+    String label,
+    String value,
+    pw.Font font,
+    pw.Font fontBold,
+    PdfColor colorText,
+    PdfColor colorMuted,
+  ) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(bottom: 3),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.SizedBox(
+            width: 55,
+            child: pw.Text(
+              label,
+              style: pw.TextStyle(font: font, fontSize: 8, color: colorMuted),
+            ),
+          ),
+          pw.Text(
+            ': ',
+            style: pw.TextStyle(font: font, fontSize: 8, color: colorMuted),
+          ),
+          pw.Expanded(
+            child: pw.Text(
+              value,
+              style: pw.TextStyle(
+                font: fontBold,
+                fontSize: 8,
+                color: colorText,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  pw.Widget _sectionTitle(String title, PdfColor color, pw.Font fontBold) {
+    return pw.Container(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: pw.BoxDecoration(
+        border: pw.Border(left: pw.BorderSide(color: color, width: 4)),
+        color: color,
+      ),
+      child: pw.Text(
+        title,
+        style: pw.TextStyle(font: fontBold, fontSize: 10, color: color),
+      ),
+    );
+  }
+
+  pw.Widget _buildPdfSoalPg(
+    int index,
+    Map<String, dynamic> soal, {
+    required pw.Font font,
+    required pw.Font fontBold,
+    required PdfColor colorSuccess,
+    required PdfColor colorDanger,
+    required PdfColor colorBg,
+    required PdfColor colorText,
+    required PdfColor colorMuted,
+    required PdfColor colorBorder,
+    required PdfColor colorWhite,
+  }) {
+    final isCorrect = soal['is_correct'] == true;
+    final jawabanSiswa = soal['jawaban_siswa']?.toString().toUpperCase() ?? '-';
+    final jawabanBenar = soal['jawaban_benar']?.toString().toUpperCase() ?? '-';
+    final nilaiPg = soal['nilai_pg'];
+
+    // Strip HTML tags untuk PDF
+    String stripHtml(String? html) {
+      if (html == null) return '-';
+      return html.replaceAll(RegExp(r'<[^>]*>'), '').trim();
+    }
+
+    final statusColor = isCorrect ? colorSuccess : colorDanger;
+    final statusLabel = isCorrect ? 'BENAR' : 'SALAH';
+
+    return pw.Container(
+      margin: const pw.EdgeInsets.only(bottom: 8),
+      decoration: pw.BoxDecoration(
+        borderRadius: pw.BorderRadius.circular(6),
+        border: pw.Border.all(
+          color: isCorrect ? colorSuccess : colorDanger,
+          width: 0.8,
+        ),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          // Header soal
+          pw.Container(
+            padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: pw.BoxDecoration(
+              color: statusColor,
+              borderRadius: const pw.BorderRadius.only(
+                topLeft: pw.Radius.circular(6),
+                topRight: pw.Radius.circular(6),
+              ),
+            ),
+            child: pw.Row(
+              children: [
+                pw.Container(
+                  width: 20,
+                  height: 20,
+                  decoration: pw.BoxDecoration(
+                    color: statusColor,
+                    borderRadius: pw.BorderRadius.circular(4),
+                    border: pw.Border.all(color: statusColor, width: 0.5),
+                  ),
+                  child: pw.Center(
+                    child: pw.Text(
+                      '${soal['nomor'] ?? index + 1}',
+                      style: pw.TextStyle(
+                        font: fontBold,
+                        fontSize: 8,
+                        color: statusColor,
+                      ),
+                    ),
+                  ),
+                ),
+                pw.SizedBox(width: 8),
+                pw.Expanded(
+                  child: pw.Text(
+                    stripHtml(soal['pertanyaan']),
+                    style: pw.TextStyle(
+                      font: font,
+                      fontSize: 9,
+                      color: colorText,
+                    ),
+                  ),
+                ),
+                pw.SizedBox(width: 8),
+                pw.Container(
+                  padding: const pw.EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: pw.BoxDecoration(
+                    color: statusColor,
+                    borderRadius: pw.BorderRadius.circular(4),
+                  ),
+                  child: pw.Text(
+                    statusLabel,
+                    style: pw.TextStyle(
+                      font: fontBold,
+                      fontSize: 8,
+                      color: colorWhite,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Opsi + jawaban
+          pw.Padding(
+            padding: const pw.EdgeInsets.all(10),
+            child: pw.Column(
+              children: [
+                // Opsi A-D
+                pw.Row(
+                  children: ['a', 'b', 'c', 'd'].map((h) {
+                    final opsi = soal['opsi_$h'];
+                    if (opsi == null) return pw.SizedBox();
+                    final key = h.toUpperCase();
+                    final isBenar = key == jawabanBenar;
+                    final isSiswa = key == jawabanSiswa;
+                    PdfColor bg = colorBg;
+                    PdfColor textC = colorMuted;
+                    if (isBenar) {
+                      bg = colorSuccess;
+                      textC = colorSuccess;
+                    }
+                    if (isSiswa && !isBenar) {
+                      bg = colorDanger;
+                      textC = colorDanger;
+                    }
+                    return pw.Expanded(
+                      child: pw.Container(
+                        margin: const pw.EdgeInsets.only(right: 4),
+                        padding: const pw.EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
+                        ),
+                        decoration: pw.BoxDecoration(
+                          color: bg,
+                          borderRadius: pw.BorderRadius.circular(4),
+                          border: pw.Border.all(
+                            color: isBenar
+                                ? colorSuccess
+                                : isSiswa
+                                ? colorDanger
+                                : colorBorder,
+                            width: 0.5,
+                          ),
+                        ),
+                        child: pw.Text(
+                          '$key. ${stripHtml(opsi.toString())}',
+                          style: pw.TextStyle(
+                            font: font,
+                            fontSize: 8,
+                            color: textC,
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                pw.SizedBox(height: 6),
+                // Jawaban summary
+                pw.Row(
+                  children: [
+                    pw.Text(
+                      'Jawaban kamu: ',
+                      style: pw.TextStyle(
+                        font: font,
+                        fontSize: 8,
+                        color: colorMuted,
+                      ),
+                    ),
+                    pw.Text(
+                      jawabanSiswa,
+                      style: pw.TextStyle(
+                        font: fontBold,
+                        fontSize: 8,
+                        color: isCorrect ? colorSuccess : colorDanger,
+                      ),
+                    ),
+                    pw.Text(
+                      '   •   Kunci: ',
+                      style: pw.TextStyle(
+                        font: font,
+                        fontSize: 8,
+                        color: colorMuted,
+                      ),
+                    ),
+                    pw.Text(
+                      jawabanBenar,
+                      style: pw.TextStyle(
+                        font: fontBold,
+                        fontSize: 8,
+                        color: colorSuccess,
+                      ),
+                    ),
+                    if (nilaiPg != null) ...[
+                      pw.Text(
+                        '   •   Poin: ',
+                        style: pw.TextStyle(
+                          font: font,
+                          fontSize: 8,
+                          color: colorMuted,
+                        ),
+                      ),
+                      pw.Text(
+                        '+$nilaiPg',
+                        style: pw.TextStyle(
+                          font: fontBold,
+                          fontSize: 8,
+                          color: colorSuccess,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  pw.Widget _buildPdfSoalEssay(
+    int index,
+    Map<String, dynamic> soal, {
+    required pw.Font font,
+    required pw.Font fontBold,
+    required PdfColor colorWarning,
+    required PdfColor colorBg,
+    required PdfColor colorText,
+    required PdfColor colorMuted,
+    required PdfColor colorBorder,
+    required PdfColor colorWhite,
+  }) {
+    final jawabanSiswa = soal['jawaban_siswa']?.toString() ?? '(tidak dijawab)';
+    final nilaiEssay = soal['nilai_essay'];
+
+    String stripHtml(String? html) {
+      if (html == null) return '-';
+      return html.replaceAll(RegExp(r'<[^>]*>'), '').trim();
+    }
+
+    return pw.Container(
+      margin: const pw.EdgeInsets.only(bottom: 8),
+      decoration: pw.BoxDecoration(
+        borderRadius: pw.BorderRadius.circular(6),
+        border: pw.Border.all(color: colorWarning, width: 0.8),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Container(
+            padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: pw.BoxDecoration(
+              color: colorWarning,
+              borderRadius: const pw.BorderRadius.only(
+                topLeft: pw.Radius.circular(6),
+                topRight: pw.Radius.circular(6),
+              ),
+            ),
+            child: pw.Row(
+              children: [
+                pw.Container(
+                  width: 20,
+                  height: 20,
+                  decoration: pw.BoxDecoration(
+                    color: colorWarning,
+                    borderRadius: pw.BorderRadius.circular(4),
+                    border: pw.Border.all(color: colorWarning, width: 0.5),
+                  ),
+                  child: pw.Center(
+                    child: pw.Text(
+                      '${soal['nomor'] ?? index + 1}',
+                      style: pw.TextStyle(
+                        font: fontBold,
+                        fontSize: 8,
+                        color: colorWarning,
+                      ),
+                    ),
+                  ),
+                ),
+                pw.SizedBox(width: 8),
+                pw.Expanded(
+                  child: pw.Text(
+                    stripHtml(soal['pertanyaan']),
+                    style: pw.TextStyle(
+                      font: font,
+                      fontSize: 9,
+                      color: colorText,
+                    ),
+                  ),
+                ),
+                pw.SizedBox(width: 8),
+                pw.Container(
+                  padding: const pw.EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: pw.BoxDecoration(
+                    color: nilaiEssay != null ? colorWarning : colorMuted,
+                    borderRadius: pw.BorderRadius.circular(4),
+                  ),
+                  child: pw.Text(
+                    nilaiEssay != null ? 'Nilai: $nilaiEssay' : 'Belum Dinilai',
+                    style: pw.TextStyle(
+                      font: fontBold,
+                      fontSize: 8,
+                      color: colorWhite,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          pw.Padding(
+            padding: const pw.EdgeInsets.all(10),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  'Jawaban:',
+                  style: pw.TextStyle(
+                    font: fontBold,
+                    fontSize: 8,
+                    color: colorMuted,
+                  ),
+                ),
+                pw.SizedBox(height: 4),
+                pw.Container(
+                  width: double.infinity,
+                  padding: const pw.EdgeInsets.all(8),
+                  decoration: pw.BoxDecoration(
+                    color: colorBg,
+                    borderRadius: pw.BorderRadius.circular(4),
+                    border: pw.Border.all(color: colorBorder, width: 0.5),
+                  ),
+                  child: pw.Text(
+                    stripHtml(jawabanSiswa),
+                    style: pw.TextStyle(
+                      font: font,
+                      fontSize: 9,
+                      color: colorText,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showSnack(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: MorotaiColors.lagoon.withOpacity(0.9),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -178,11 +953,8 @@ class _UjianHasilPageState extends State<UjianHasilPage> {
   }
 
   PreferredSizeWidget _buildAppBar() {
-    final nama =
-        _ujianInfo?['nama'] ??
-        _ujianInfo?['exam_title'] ??
-        _hasil?['exam_title'] ??
-        'Hasil Ujian';
+    final nama = _ujianDetail?['nama'] ?? _ujianInfo?['nama'] ?? 'Hasil Ujian';
+    final mapel = _ujianDetail?['mapel'] ?? _ujianInfo?['mapel'] ?? '';
     return AppBar(
       backgroundColor: MorotaiColors.deep,
       elevation: 0,
@@ -208,10 +980,7 @@ class _UjianHasilPageState extends State<UjianHasilPage> {
             overflow: TextOverflow.ellipsis,
           ),
           Text(
-            _ujianInfo?['mapel'] ??
-                _ujianInfo?['subject'] ??
-                _hasil?['subject'] ??
-                '',
+            mapel,
             style: const TextStyle(
               color: MorotaiColors.textMuted,
               fontSize: 11,
@@ -219,6 +988,53 @@ class _UjianHasilPageState extends State<UjianHasilPage> {
           ),
         ],
       ),
+      actions: [
+        if (!_loading && _error == null)
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: _loadingPrint
+                ? const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: MorotaiColors.sky,
+                      ),
+                    ),
+                  )
+                : TextButton.icon(
+                    onPressed: _cetakHasil,
+                    icon: const Icon(
+                      Icons.print_rounded,
+                      color: MorotaiColors.sky,
+                      size: 18,
+                    ),
+                    label: const Text(
+                      'Cetak',
+                      style: TextStyle(
+                        color: MorotaiColors.sky,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      backgroundColor: MorotaiColors.sky.withOpacity(0.1),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        side: BorderSide(
+                          color: MorotaiColors.sky.withOpacity(0.3),
+                        ),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                    ),
+                  ),
+          ),
+      ],
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(1),
         child: Container(
@@ -230,87 +1046,25 @@ class _UjianHasilPageState extends State<UjianHasilPage> {
   }
 
   Widget _buildContent() {
-    // Kalau sama sekali tidak ada data
-    if (_soal.isEmpty && _hasil == null) {
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: MorotaiColors.coral.withOpacity(0.2),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: MorotaiColors.coral.withOpacity(0.5)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '⚠️ Debug Info',
-                    style: TextStyle(
-                      color: MorotaiColors.coral,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'SoalKosong: ${_soal.isEmpty}',
-                    style: const TextStyle(
-                      color: MorotaiColors.textMuted,
-                      fontSize: 12,
-                    ),
-                  ),
-                  Text(
-                    'Hasil: ${_hasil?.toString() ?? "null"}',
-                    style: const TextStyle(
-                      color: MorotaiColors.textMuted,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            const Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('📭', style: TextStyle(fontSize: 48)),
-                  SizedBox(height: 12),
-                  Text(
-                    'Belum ada soal',
-                    style: TextStyle(
-                      color: MorotaiColors.textMuted,
-                      fontSize: 14,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    // Cek apakah ada nilai atau belum
-    final String? nilaiAkhir =
-        _hasil?['nilai']?.toString() ?? _hasil?['score']?.toString();
-    final bool adaNilai = nilaiAkhir != null;
+    final nilai = _ringkasan?['nilai_total'];
+    final benar = _ringkasan?['jawaban_benar'] ?? 0;
+    final salah = _ringkasan?['jawaban_salah'] ?? 0;
+    final totalPg = _ringkasan?['total_soal_pg'] ?? 0;
+    final totalEssay = _ringkasan?['total_soal_essay'] ?? 0;
+    final statusPenilaian = _ringkasan?['status_penilaian'] ?? '';
+    final sudahDinilai = statusPenilaian == 'Sudah Dinilai';
 
     return Column(
       children: [
-        // Header Nilai
+        // ── Header Nilai ──
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: adaNilai
+              colors: sudahDinilai
                   ? [MorotaiColors.lagoon, MorotaiColors.sky]
-                  : [MorotaiColors.sand.withOpacity(0.8), MorotaiColors.sand],
+                  : [const Color(0xFF8B6914), MorotaiColors.sand],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -318,76 +1072,66 @@ class _UjianHasilPageState extends State<UjianHasilPage> {
           child: Column(
             children: [
               Text(
-                adaNilai ? nilaiAkhir! : '⏳',
+                nilai != null ? '$nilai' : '?',
                 style: TextStyle(
                   color: Colors.white,
-                  fontSize: adaNilai ? 52 : 40,
+                  fontSize: nilai != null ? 56 : 44,
                   fontWeight: FontWeight.w900,
                 ),
               ),
               Text(
-                adaNilai ? 'Nilai Akhir' : 'Menunggu Penilaian',
+                sudahDinilai ? 'Nilai Akhir' : 'Menunggu Penilaian',
                 style: const TextStyle(
                   color: Colors.white70,
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
                 ),
               ),
-              if (!adaNilai) ...[
-                const SizedBox(height: 8),
-                const Text(
-                  'Hasil ujian belum diperiksa oleh guru',
-                  style: TextStyle(color: Colors.white60, fontSize: 12),
-                  textAlign: TextAlign.center,
-                ),
-              ],
               const SizedBox(height: 16),
+              // Stats row — pakai Icon bukan emoji
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _statItem('Total', '${_soal.length}', MorotaiColors.sky),
                   _statItem(
-                    'Tanggal',
-                    _ujianInfo?['tanggal'] ?? _hasil?['tanggal'] ?? '-',
-                    MorotaiColors.textMuted,
+                    Icons.check_circle_rounded,
+                    'Benar',
+                    '$benar',
+                    const Color(0xFF4DD08A),
+                  ),
+                  _divider(),
+                  _statItem(
+                    Icons.cancel_rounded,
+                    'Salah',
+                    '$salah',
+                    const Color(0xFFFF6B6B),
+                  ),
+                  _divider(),
+                  _statItem(
+                    Icons.radio_button_checked_rounded,
+                    'PG',
+                    '$totalPg',
+                    Colors.white70,
+                  ),
+                  _divider(),
+                  _statItem(
+                    Icons.edit_note_rounded,
+                    'Essay',
+                    '$totalEssay',
+                    Colors.white70,
                   ),
                 ],
               ),
+              if (_siswa != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  '${_siswa!['nama']} • ${_siswa!['nis']} • ${_siswa!['kelas']}',
+                  style: const TextStyle(color: Colors.white60, fontSize: 11),
+                  textAlign: TextAlign.center,
+                ),
+              ],
             ],
           ),
         ),
-
-        // Info ujian
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.quiz_outlined,
-                color: MorotaiColors.textDim,
-                size: 14,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                '${_soal.length} soal',
-                style: const TextStyle(
-                  color: MorotaiColors.textDim,
-                  fontSize: 13,
-                ),
-              ),
-              const Spacer(),
-              Text(
-                _ujianInfo?['mapel'] ?? _hasil?['subject'] ?? '',
-                style: const TextStyle(
-                  color: MorotaiColors.textDim,
-                  fontSize: 13,
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        // List Soal
         Expanded(
           child: _soal.isEmpty
               ? const Center(
@@ -397,7 +1141,8 @@ class _UjianHasilPageState extends State<UjianHasilPage> {
                   ),
                 )
               : ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.all(16),
+                  physics: const BouncingScrollPhysics(),
                   itemCount: _soal.length,
                   itemBuilder: (ctx, i) => _buildSoalCard(_soal[i], i),
                 ),
@@ -406,9 +1151,12 @@ class _UjianHasilPageState extends State<UjianHasilPage> {
     );
   }
 
-  Widget _statItem(String label, String value, Color color) {
+  // ── Stats item pakai Icon ──
+  Widget _statItem(IconData icon, String label, String value, Color color) {
     return Column(
       children: [
+        Icon(icon, color: color, size: 18),
+        const SizedBox(height: 3),
         Text(
           value,
           style: TextStyle(
@@ -417,59 +1165,66 @@ class _UjianHasilPageState extends State<UjianHasilPage> {
             fontWeight: FontWeight.w800,
           ),
         ),
+        const SizedBox(height: 1),
         Text(
           label,
-          style: const TextStyle(color: Colors.white70, fontSize: 11),
+          style: const TextStyle(color: Colors.white60, fontSize: 10),
         ),
       ],
     );
   }
 
+  Widget _divider() =>
+      Container(height: 36, width: 1, color: Colors.white.withOpacity(0.2));
+
   Widget _buildSoalCard(Map<String, dynamic> soal, int index) {
-    final questionText = soal['question_text'] ?? '-';
-    final questionType = soal['type'] ?? 'multiple_choice';
-
-    // Data jawaban siswa
-    final studentAnswer = soal['student_answer'];
-    final studentSig = soal['student_sig']; // Field signature
+    final tipe = soal['tipe'] ?? 'pg';
+    final isEssay = tipe == 'essay';
     final isCorrect = soal['is_correct'];
-    final questionScore = soal['score'];
+    final pertanyaan = soal['pertanyaan'] ?? '-';
+    final jawabanSiswa = soal['jawaban_siswa'];
+    final jawabanBenar = soal['jawaban_benar'];
+    final status = soal['status'] ?? '';
+    final nilaiPg = soal['nilai_pg'];
+    final nilaiEssay = soal['nilai_essay'];
 
-    // Parse options - dari endpoint detail options dalam format JSON string
-    List<String> optionsList = [];
-    final optionsRaw = soal['options'];
-    if (optionsRaw is String && optionsRaw.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(optionsRaw);
-        if (decoded is Map) {
-          optionsList = decoded.entries
-              .map((e) => '${e.key}. ${e.value}')
-              .toList();
-        }
-      } catch (_) {}
-    } else if (optionsRaw is Map) {
-      optionsList = optionsRaw.entries
-          .map((e) => '${e.key}. ${e.value}')
-          .toList();
+    Color borderColor;
+    Color headerBg;
+    IconData statusIcon;
+    if (isEssay) {
+      borderColor = MorotaiColors.sand.withOpacity(0.5);
+      headerBg = MorotaiColors.sand.withOpacity(0.08);
+      statusIcon = Icons.rate_review_outlined;
+    } else if (isCorrect == true) {
+      borderColor = MorotaiColors.palm.withOpacity(0.5);
+      headerBg = MorotaiColors.palm.withOpacity(0.08);
+      statusIcon = Icons.check_circle_rounded;
+    } else {
+      borderColor = MorotaiColors.coral.withOpacity(0.5);
+      headerBg = MorotaiColors.coral.withOpacity(0.08);
+      statusIcon = Icons.cancel_rounded;
     }
 
-    final isEssay = questionType == 'essay';
+    Color statusColor = isEssay
+        ? MorotaiColors.sand
+        : isCorrect == true
+        ? MorotaiColors.palm
+        : MorotaiColors.coral;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: MorotaiColors.ocean,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: MorotaiColors.shallows.withOpacity(0.3)),
+        border: Border.all(color: borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             decoration: BoxDecoration(
-              color: MorotaiColors.lagoon.withOpacity(0.1),
+              color: headerBg,
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(16),
               ),
@@ -480,14 +1235,15 @@ class _UjianHasilPageState extends State<UjianHasilPage> {
                   width: 28,
                   height: 28,
                   decoration: BoxDecoration(
-                    color: MorotaiColors.lagoon,
+                    color: statusColor.withOpacity(0.2),
                     borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: statusColor.withOpacity(0.4)),
                   ),
                   child: Center(
                     child: Text(
-                      '${index + 1}',
-                      style: const TextStyle(
-                        color: Colors.white,
+                      '${soal['nomor'] ?? index + 1}',
+                      style: TextStyle(
+                        color: statusColor,
                         fontWeight: FontWeight.w700,
                         fontSize: 12,
                       ),
@@ -495,244 +1251,244 @@ class _UjianHasilPageState extends State<UjianHasilPage> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    questionText,
-                    style: const TextStyle(
-                      color: MorotaiColors.textWhite,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-
-                // Tampilkan skor jika ada
-                if (questionScore != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: questionScore > 0
-                          ? MorotaiColors.lagoon
-                          : MorotaiColors.coral,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      questionScore.toString(),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                const SizedBox(width: 8),
-              ],
-            ),
-          ),
-
-          // Options / Tipe soal
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Tipe soal
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
+                    horizontal: 7,
+                    vertical: 3,
                   ),
                   decoration: BoxDecoration(
                     color: MorotaiColors.sky.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: Text(
-                    isEssay ? 'Essay' : 'Pilihan Ganda',
-                    style: const TextStyle(
-                      color: MorotaiColors.sky,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isEssay
+                            ? Icons.edit_note_rounded
+                            : Icons.radio_button_checked_rounded,
+                        color: MorotaiColors.sky,
+                        size: 11,
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        isEssay ? 'Essay' : 'PG',
+                        style: const TextStyle(
+                          color: MorotaiColors.sky,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-
-                // Jawaban siswa
-                if (studentAnswer != null) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: isCorrect == true
-                          ? MorotaiColors.lagoon.withOpacity(0.15)
-                          : isCorrect == false
-                          ? MorotaiColors.coral.withOpacity(0.15)
-                          : MorotaiColors.sand.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: isCorrect == true
-                            ? MorotaiColors.lagoon
-                            : isCorrect == false
-                            ? MorotaiColors.coral
-                            : MorotaiColors.sand,
-                        width: 1,
+                const Spacer(),
+                Row(
+                  children: [
+                    Icon(statusIcon, color: statusColor, size: 16),
+                    const SizedBox(width: 4),
+                    Text(
+                      isEssay
+                          ? (nilaiEssay != null ? 'Nilai: $nilaiEssay' : status)
+                          : (nilaiPg != null ? '+$nilaiPg' : status),
+                      style: TextStyle(
+                        color: statusColor,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Label jawaban
-                        Row(
-                          children: [
-                            Icon(
-                              isCorrect == true
-                                  ? Icons.check_circle
-                                  : isCorrect == false
-                                  ? Icons.cancel
-                                  : Icons.pending,
-                              color: isCorrect == true
-                                  ? MorotaiColors.lagoon
-                                  : isCorrect == false
-                                  ? MorotaiColors.coral
-                                  : MorotaiColors.sand,
-                              size: 16,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Jawaban Anda:',
-                              style: TextStyle(
-                                color: isCorrect == true
-                                    ? MorotaiColors.lagoon
-                                    : isCorrect == false
-                                    ? MorotaiColors.coral
-                                    : MorotaiColors.sand,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CkEditorContent(html: pertanyaan),
+                const SizedBox(height: 12),
+                if (!isEssay) ...[
+                  ...['a', 'b', 'c', 'd'].map((huruf) {
+                    final opsi = soal['opsi_$huruf'];
+                    if (opsi == null) return const SizedBox.shrink();
+                    final key = huruf.toUpperCase();
+                    final isJawabanSiswa =
+                        jawabanSiswa?.toString().toUpperCase() == key;
+                    final isJawabanBenar =
+                        jawabanBenar?.toString().toUpperCase() == key;
 
-                        // Isi jawaban
-                        Text(
-                          studentAnswer.toString(),
-                          style: const TextStyle(
-                            color: MorotaiColors.textWhite,
-                            fontSize: 13,
-                          ),
-                        ),
+                    Color opsiColor = MorotaiColors.shallows.withOpacity(0.15);
+                    Color textColor = MorotaiColors.textMuted;
+                    Widget? trailingIcon;
 
-                        // Tampilkan signature jika ada
-                        if (studentSig != null && studentSig.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: MorotaiColors.deep.withOpacity(0.5),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.draw_rounded,
-                                  color: MorotaiColors.sky,
-                                  size: 14,
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    'Signature: $studentSig',
-                                    style: const TextStyle(
-                                      color: MorotaiColors.sky,
-                                      fontSize: 11,
-                                      fontFamily: 'monospace',
-                                    ),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
+                    if (isJawabanBenar) {
+                      opsiColor = MorotaiColors.palm.withOpacity(0.2);
+                      textColor = MorotaiColors.palm;
+                      trailingIcon = const Icon(
+                        Icons.check_circle_rounded,
+                        color: MorotaiColors.palm,
+                        size: 16,
+                      );
+                    }
+                    if (isJawabanSiswa && !isJawabanBenar) {
+                      opsiColor = MorotaiColors.coral.withOpacity(0.2);
+                      textColor = MorotaiColors.coral;
+                      trailingIcon = const Icon(
+                        Icons.cancel_rounded,
+                        color: MorotaiColors.coral,
+                        size: 16,
+                      );
+                    }
 
-                // Tampilkan options jika ada (hanya untuk pilihan ganda)
-                if (!isEssay && optionsList.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Pilihan Jawaban:',
-                    style: TextStyle(
-                      color: MorotaiColors.textDim,
-                      fontSize: 11,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  ...optionsList.map(
-                    (opt) => Container(
+                    return Container(
                       margin: const EdgeInsets.only(bottom: 6),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: MorotaiColors.shallows.withOpacity(0.2),
+                        color: opsiColor,
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: MorotaiColors.shallows.withOpacity(0.3),
+                          color: isJawabanBenar
+                              ? MorotaiColors.palm.withOpacity(0.4)
+                              : isJawabanSiswa
+                              ? MorotaiColors.coral.withOpacity(0.4)
+                              : MorotaiColors.shallows.withOpacity(0.2),
                         ),
                       ),
-                      child: Text(
-                        opt,
-                        style: const TextStyle(
-                          color: MorotaiColors.textMuted,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-
-                // Kalau essay, tampilkan info
-                if (isEssay && studentAnswer == null) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: MorotaiColors.sand.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: MorotaiColors.sand.withOpacity(0.3),
-                      ),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(
-                          Icons.rate_review_outlined,
-                          color: MorotaiColors.sand,
-                          size: 16,
-                        ),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Soal essay - perlu dinilai oleh guru',
+                      child: Row(
+                        children: [
+                          Text(
+                            '$key. ',
                             style: TextStyle(
-                              color: MorotaiColors.sand,
+                              color: textColor,
+                              fontWeight: FontWeight.w700,
                               fontSize: 12,
                             ),
+                          ),
+                          Expanded(
+                            child: CkEditorContent(html: opsi.toString()),
+                          ),
+                          if (trailingIcon != null) trailingIcon,
+                        ],
+                      ),
+                    );
+                  }),
+                  if (jawabanSiswa != null) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.person_rounded,
+                          color: MorotaiColors.textDim,
+                          size: 12,
+                        ),
+                        const SizedBox(width: 4),
+                        const Text(
+                          'Jawaban kamu: ',
+                          style: TextStyle(
+                            color: MorotaiColors.textDim,
+                            fontSize: 11,
+                          ),
+                        ),
+                        Text(
+                          jawabanSiswa.toString().toUpperCase(),
+                          style: TextStyle(
+                            color: isCorrect == true
+                                ? MorotaiColors.palm
+                                : MorotaiColors.coral,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const Text(
+                          '  •  ',
+                          style: TextStyle(
+                            color: MorotaiColors.textDim,
+                            fontSize: 11,
+                          ),
+                        ),
+                        const Icon(
+                          Icons.vpn_key_rounded,
+                          color: MorotaiColors.textDim,
+                          size: 12,
+                        ),
+                        const SizedBox(width: 4),
+                        const Text(
+                          'Kunci: ',
+                          style: TextStyle(
+                            color: MorotaiColors.textDim,
+                            fontSize: 11,
+                          ),
+                        ),
+                        Text(
+                          jawabanBenar?.toString().toUpperCase() ?? '-',
+                          style: const TextStyle(
+                            color: MorotaiColors.palm,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ],
                     ),
+                  ],
+                ] else ...[
+                  const Row(
+                    children: [
+                      Icon(
+                        Icons.rate_review_outlined,
+                        color: MorotaiColors.textDim,
+                        size: 12,
+                      ),
+                      SizedBox(width: 4),
+                      Text(
+                        'Jawaban kamu:',
+                        style: TextStyle(
+                          color: MorotaiColors.textDim,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
                   ),
+                  const SizedBox(height: 6),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: MorotaiColors.sand.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: MorotaiColors.sand.withOpacity(0.25),
+                      ),
+                    ),
+                    child: CkEditorContent(
+                      html: jawabanSiswa?.toString() ?? '(tidak dijawab)',
+                    ),
+                  ),
+                  if (nilaiEssay != null) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.star_rounded,
+                          color: MorotaiColors.sand,
+                          size: 14,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Nilai essay: $nilaiEssay',
+                          style: const TextStyle(
+                            color: MorotaiColors.sand,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ],
             ),
@@ -741,190 +1497,6 @@ class _UjianHasilPageState extends State<UjianHasilPage> {
       ),
     );
   }
-  // Widget _buildSoalCard(Map<String, dynamic> soal, int index) {
-  //   final questionText = soal['question_text'] ?? '-';
-  //   final questionType = soal['type'] ?? 'multiple_choice';
-
-  //   // Parse options - dari endpoint detail options dalam format JSON string
-  //   List<String> optionsList = [];
-  //   final optionsRaw = soal['options'];
-  //   if (optionsRaw is String && optionsRaw.isNotEmpty) {
-  //     try {
-  //       final decoded = jsonDecode(optionsRaw);
-  //       if (decoded is Map) {
-  //         optionsList = decoded.entries
-  //             .map((e) => '${e.key}. ${e.value}')
-  //             .toList();
-  //       }
-  //     } catch (_) {}
-  //   } else if (optionsRaw is Map) {
-  //     optionsList = optionsRaw.entries
-  //         .map((e) => '${e.key}. ${e.value}')
-  //         .toList();
-  //   }
-
-  //   final isEssay = questionType == 'essay';
-
-  //   return Container(
-  //     margin: const EdgeInsets.only(bottom: 12),
-  //     decoration: BoxDecoration(
-  //       color: MorotaiColors.ocean,
-  //       borderRadius: BorderRadius.circular(16),
-  //       border: Border.all(color: MorotaiColors.shallows.withOpacity(0.3)),
-  //     ),
-  //     child: Column(
-  //       crossAxisAlignment: CrossAxisAlignment.start,
-  //       children: [
-  //         // Header
-  //         Container(
-  //           padding: const EdgeInsets.all(12),
-  //           decoration: BoxDecoration(
-  //             color: MorotaiColors.lagoon.withOpacity(0.1),
-  //             borderRadius: const BorderRadius.vertical(
-  //               top: Radius.circular(16),
-  //             ),
-  //           ),
-  //           child: Row(
-  //             children: [
-  //               Container(
-  //                 width: 28,
-  //                 height: 28,
-  //                 decoration: BoxDecoration(
-  //                   color: MorotaiColors.lagoon,
-  //                   borderRadius: BorderRadius.circular(8),
-  //                 ),
-  //                 child: Center(
-  //                   child: Text(
-  //                     '${index + 1}',
-  //                     style: const TextStyle(
-  //                       color: Colors.white,
-  //                       fontWeight: FontWeight.w700,
-  //                       fontSize: 12,
-  //                     ),
-  //                   ),
-  //                 ),
-  //               ),
-  //               const SizedBox(width: 10),
-  //               Expanded(
-  //                 child: Text(
-  //                   questionText,
-  //                   style: const TextStyle(
-  //                     color: MorotaiColors.textWhite,
-  //                     fontSize: 13,
-  //                     fontWeight: FontWeight.w600,
-  //                   ),
-  //                   maxLines: 2,
-  //                   overflow: TextOverflow.ellipsis,
-  //                 ),
-  //               ),
-  //               const SizedBox(width: 8),
-  //               Text('📝', style: const TextStyle(fontSize: 18)),
-  //             ],
-  //           ),
-  //         ),
-
-  //         // Options / Tipe soal
-  //         Padding(
-  //           padding: const EdgeInsets.all(12),
-  //           child: Column(
-  //             crossAxisAlignment: CrossAxisAlignment.start,
-  //             children: [
-  //               // Tipe soal
-  //               Container(
-  //                 padding: const EdgeInsets.symmetric(
-  //                   horizontal: 8,
-  //                   vertical: 4,
-  //                 ),
-  //                 decoration: BoxDecoration(
-  //                   color: MorotaiColors.sky.withOpacity(0.15),
-  //                   borderRadius: BorderRadius.circular(6),
-  //                 ),
-  //                 child: Text(
-  //                   isEssay ? 'Essay' : 'Pilihan Ganda',
-  //                   style: const TextStyle(
-  //                     color: MorotaiColors.sky,
-  //                     fontSize: 10,
-  //                     fontWeight: FontWeight.w600,
-  //                   ),
-  //                 ),
-  //               ),
-
-  //               // Tampilkan options jika ada (hanya untuk pilihan ganda)
-  //               if (!isEssay && optionsList.isNotEmpty) ...[
-  //                 const SizedBox(height: 10),
-  //                 const Text(
-  //                   'Pilihan Jawaban:',
-  //                   style: TextStyle(
-  //                     color: MorotaiColors.textDim,
-  //                     fontSize: 11,
-  //                   ),
-  //                 ),
-  //                 const SizedBox(height: 6),
-  //                 ...optionsList.map(
-  //                   (opt) => Container(
-  //                     margin: const EdgeInsets.only(bottom: 6),
-  //                     padding: const EdgeInsets.symmetric(
-  //                       horizontal: 10,
-  //                       vertical: 8,
-  //                     ),
-  //                     decoration: BoxDecoration(
-  //                       color: MorotaiColors.shallows.withOpacity(0.2),
-  //                       borderRadius: BorderRadius.circular(8),
-  //                       border: Border.all(
-  //                         color: MorotaiColors.shallows.withOpacity(0.3),
-  //                       ),
-  //                     ),
-  //                     child: Text(
-  //                       opt,
-  //                       style: const TextStyle(
-  //                         color: MorotaiColors.textMuted,
-  //                         fontSize: 12,
-  //                       ),
-  //                     ),
-  //                   ),
-  //                 ),
-  //               ],
-
-  //               // Kalau essay, tampilkan info
-  //               if (isEssay) ...[
-  //                 const SizedBox(height: 10),
-  //                 Container(
-  //                   padding: const EdgeInsets.all(10),
-  //                   decoration: BoxDecoration(
-  //                     color: MorotaiColors.sand.withOpacity(0.1),
-  //                     borderRadius: BorderRadius.circular(8),
-  //                     border: Border.all(
-  //                       color: MorotaiColors.sand.withOpacity(0.3),
-  //                     ),
-  //                   ),
-  //                   child: const Row(
-  //                     children: [
-  //                       Icon(
-  //                         Icons.rate_review_outlined,
-  //                         color: MorotaiColors.sand,
-  //                         size: 16,
-  //                       ),
-  //                       SizedBox(width: 8),
-  //                       Expanded(
-  //                         child: Text(
-  //                           'Soal essay - perlu dinilai oleh guru',
-  //                           style: TextStyle(
-  //                             color: MorotaiColors.sand,
-  //                             fontSize: 12,
-  //                           ),
-  //                         ),
-  //                       ),
-  //                     ],
-  //                   ),
-  //                 ),
-  //               ],
-  //             ],
-  //           ),
-  //         ),
-  //       ],
-  //     ),
-  //   );
-  // }
 
   Widget _loadingWidget() {
     return Center(
@@ -959,10 +1531,14 @@ class _UjianHasilPageState extends State<UjianHasilPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('🌪️', style: TextStyle(fontSize: 44)),
+            const Icon(
+              Icons.cloud_off_rounded,
+              color: MorotaiColors.textMuted,
+              size: 48,
+            ),
             const SizedBox(height: 12),
             Text(
-              _error!,
+              _error ?? 'Terjadi kesalahan',
               style: const TextStyle(
                 color: MorotaiColors.textMuted,
                 fontSize: 13,

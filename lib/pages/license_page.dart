@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../config/morotai_colors.dart';
 
 class LicensePage extends StatelessWidget {
+  const LicensePage({super.key});
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(

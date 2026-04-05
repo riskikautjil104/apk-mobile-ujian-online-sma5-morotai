@@ -6,10 +6,70 @@ import 'dart:convert';
 import 'dart:async';
 import '../config/morotai_colors.dart';
 import '../config/api_config.dart';
+import '../widgets/shimmer_skeleton.dart';
+
+// ─────────────────────────────────────────────
+//  RESPONSIVE HELPERS  (mirrors _BP in dashboard)
+// ─────────────────────────────────────────────
+class _UBP {
+  static bool isTablet(BuildContext ctx) =>
+      MediaQuery.of(ctx).size.width >= 600;
+  static bool isTabletLarge(BuildContext ctx) =>
+      MediaQuery.of(ctx).size.width >= 900;
+  static bool isLandscape(BuildContext ctx) =>
+      MediaQuery.of(ctx).orientation == Orientation.landscape;
+
+  static double hPad(BuildContext ctx) {
+    final w = MediaQuery.of(ctx).size.width;
+    if (w >= 1200) return 32.0;
+    if (w >= 900) return 28.0;
+    if (w >= 600) return 20.0;
+    if (w >= 360) return 14.0;
+    return 12.0;
+  }
+
+  /// For list views: number of columns (1 = list, 2+ = grid)
+  static int listColumns(BuildContext ctx) {
+    final w = MediaQuery.of(ctx).size.width;
+    if (w >= 1200) return 3;
+    if (w >= 900) return 2;
+    if (w >= 600 && isLandscape(ctx)) return 2;
+    return 1;
+  }
+}
+
+// ─────────────────────────────────────────────
+//  MAPEL ICON HELPER  (same as dashboard)
+// ─────────────────────────────────────────────
+class _MapelIcon {
+  static IconData get(String mapel) {
+    final m = mapel.toLowerCase();
+    if (m.contains('mat')) return Icons.calculate_rounded;
+    if (m.contains('fis')) return Icons.science_rounded;
+    if (m.contains('kim')) return Icons.biotech_rounded;
+    if (m.contains('bio')) return Icons.eco_rounded;
+    if (m.contains('ipa')) return Icons.science_rounded;
+    if (m.contains('ips') || m.contains('sejar')) return Icons.public_rounded;
+    if (m.contains('ing')) return Icons.translate_rounded;
+    if (m.contains('ind')) return Icons.menu_book_rounded;
+    if (m.contains('agam')) return Icons.mosque_rounded;
+    if (m.contains('pjok') || m.contains('olah'))
+      return Icons.sports_soccer_rounded;
+    if (m.contains('seni')) return Icons.palette_rounded;
+    if (m.contains('tik') || m.contains('info') || m.contains('komp')) {
+      return Icons.computer_rounded;
+    }
+    if (m.contains('ekonom')) return Icons.trending_up_rounded;
+    if (m.contains('geo')) return Icons.travel_explore_rounded;
+    return Icons.assignment_rounded;
+  }
+}
 
 // UjianPage tidak punya Scaffold/AppBar sendiri
 // karena sudah dirender di dalam IndexedStack DashboardPage
 class UjianPage extends StatefulWidget {
+  const UjianPage({super.key});
+
   @override
   State<UjianPage> createState() => _UjianPageState();
 }
@@ -24,8 +84,7 @@ class _UjianPageState extends State<UjianPage>
   List<dynamic> _riwayat = [];
   String? _errorAktif;
   String? _errorRiwayat;
-  
-  // Timer for real-time refresh
+
   Timer? _refreshTimer;
 
   @override
@@ -41,31 +100,19 @@ class _UjianPageState extends State<UjianPage>
   void _startRefreshTimer() {
     _refreshTimer?.cancel();
     _refreshTimer = Timer.periodic(const Duration(seconds: 30), (timer) {
-      if (mounted) {
-        _autoRefresh();
-      }
+      if (mounted) _autoRefresh();
     });
   }
 
   Future<void> _autoRefresh() async {
-    if (_isRefreshing) return;
-    if (!mounted) return;
-    
+    if (_isRefreshing || !mounted) return;
     setState(() => _isRefreshing = true);
-    
-    await Future.wait([
-      _fetchAktif(silent: true),
-      _fetchRiwayat(silent: true),
-    ]);
-    
-    if (mounted) {
-      setState(() => _isRefreshing = false);
-    }
+    await Future.wait([_fetchAktif(silent: true), _fetchRiwayat(silent: true)]);
+    if (mounted) setState(() => _isRefreshing = false);
   }
 
   void _onTabChanged() {
     if (_tabController.indexIsChanging) return;
-    // Auto-refresh when tab changes
     _autoRefresh();
   }
 
@@ -134,82 +181,20 @@ class _UjianPageState extends State<UjianPage>
     }
   }
 
+  // ─────────────────────────────────────────────
+  //  BUILD
+  // ─────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
-    // Wrap dengan Container biasa — BUKAN Scaffold
     return Container(
       color: MorotaiColors.abyssal,
       child: Column(
         children: [
-          // Tab bar
-          Container(
-            color: MorotaiColors.deep,
-            child: TabBar(
-              controller: _tabController,
-              indicatorColor: MorotaiColors.sky,
-              indicatorWeight: 3,
-              labelColor: MorotaiColors.sky,
-              unselectedLabelColor: MorotaiColors.textDim,
-              labelStyle: const TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-              ),
-              unselectedLabelStyle: const TextStyle(
-                fontWeight: FontWeight.w400,
-                fontSize: 13,
-              ),
-              tabs: [
-                Tab(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('🎯  Aktif'),
-                      if (_isRefreshing) ...[
-                        const SizedBox(width: 6),
-                        SizedBox(
-                          width: 12,
-                          height: 12,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              MorotaiColors.sky.withOpacity(0.7),
-                            ),
-                            backgroundColor: Colors.transparent,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                Tab(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('📜  Riwayat'),
-                      if (_isRefreshing) ...[
-                        const SizedBox(width: 6),
-                        SizedBox(
-                          width: 12,
-                          height: 12,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              MorotaiColors.sky.withOpacity(0.7),
-                            ),
-                            backgroundColor: Colors.transparent,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+          _buildTabBar(context),
           Expanded(
             child: TabBarView(
               controller: _tabController,
-              children: [_buildAktifTab(), _buildRiwayatTab()],
+              children: [_buildAktifTab(context), _buildRiwayatTab(context)],
             ),
           ),
         ],
@@ -217,57 +202,204 @@ class _UjianPageState extends State<UjianPage>
     );
   }
 
-  // ── TAB AKTIF ──
-  Widget _buildAktifTab() {
-    if (_loadingAktif) return _loadingWidget('Memuat ujian aktif...');
-    if (_errorAktif != null) return _errorWidget(_errorAktif!, _fetchAktif);
+  // ─────────────────────────────────────────────
+  //  TAB BAR  — uses Icons instead of emoji
+  // ─────────────────────────────────────────────
+  Widget _buildTabBar(BuildContext context) {
+    final isTablet = _UBP.isTablet(context);
+    return Container(
+      color: MorotaiColors.deep,
+      child: TabBar(
+        controller: _tabController,
+        indicatorColor: MorotaiColors.sky,
+        indicatorWeight: 3,
+        labelColor: MorotaiColors.sky,
+        unselectedLabelColor: MorotaiColors.textDim,
+        labelStyle: TextStyle(
+          fontWeight: FontWeight.w700,
+          fontSize: isTablet ? 14 : 13,
+        ),
+        unselectedLabelStyle: TextStyle(
+          fontWeight: FontWeight.w400,
+          fontSize: isTablet ? 14 : 13,
+        ),
+        tabs: [
+          Tab(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.assignment_turned_in_rounded, size: 16),
+                const SizedBox(width: 6),
+                const Text('Aktif'),
+                if (_isRefreshing) ...[
+                  const SizedBox(width: 6),
+                  SizedBox(
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        MorotaiColors.sky.withOpacity(0.7),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Tab(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.history_rounded, size: 16),
+                const SizedBox(width: 6),
+                const Text('Riwayat'),
+                if (_isRefreshing) ...[
+                  const SizedBox(width: 6),
+                  SizedBox(
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        MorotaiColors.sky.withOpacity(0.7),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─────────────────────────────────────────────
+  //  TAB AKTIF
+  // ─────────────────────────────────────────────
+  Widget _buildAktifTab(BuildContext context) {
+    if (_loadingAktif) {
+      return Padding(
+        padding: EdgeInsets.all(_UBP.hPad(context)),
+        child: ShimmerList(count: 5),
+      );
+    }
+    if (_errorAktif != null) {
+      return _errorWidget(context, _errorAktif!, _fetchAktif);
+    }
     if (_ujianAktif.isEmpty) {
       return _emptyWidget(
-        '🏖️',
-        'Tidak Ada Ujian Aktif',
-        'Santai dulu, belum ada ujian nih 🌴',
+        context,
+        icon: Icons.beach_access_rounded,
+        iconColor: MorotaiColors.sand,
+        title: 'Tidak Ada Ujian Aktif',
+        subtitle: 'Santai dulu, belum ada ujian',
       );
     }
     return RefreshIndicator(
       onRefresh: _fetchAktif,
       color: MorotaiColors.sky,
       backgroundColor: MorotaiColors.ocean,
-      child: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        physics: const BouncingScrollPhysics(),
-        itemCount: _ujianAktif.length,
-        itemBuilder: (ctx, i) => _buildAktifCard(_ujianAktif[i], i),
-      ),
+      child: _buildAktifList(context),
     );
   }
 
-  // ── TAB RIWAYAT ──
-  Widget _buildRiwayatTab() {
-    if (_loadingRiwayat) return _loadingWidget('Memuat riwayat...');
-    if (_errorRiwayat != null)
-      return _errorWidget(_errorRiwayat!, _fetchRiwayat);
+  /// Responsive: 1 column on phone, 2 columns on tablet/landscape
+  Widget _buildAktifList(BuildContext context) {
+    final cols = _UBP.listColumns(context);
+    final hPad = _UBP.hPad(context);
+
+    if (cols == 1) {
+      return ListView.builder(
+        padding: EdgeInsets.all(hPad),
+        physics: const BouncingScrollPhysics(),
+        itemCount: _ujianAktif.length,
+        itemBuilder: (ctx, i) => _buildAktifCard(context, _ujianAktif[i], i),
+      );
+    }
+
+    // Multi-column grid for tablet/landscape
+    return GridView.builder(
+      padding: EdgeInsets.all(hPad),
+      physics: const BouncingScrollPhysics(),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: cols,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: _UBP.isTabletLarge(context) ? 2.8 : 2.4,
+      ),
+      itemCount: _ujianAktif.length,
+      itemBuilder: (ctx, i) => _buildAktifCard(context, _ujianAktif[i], i),
+    );
+  }
+
+  // ─────────────────────────────────────────────
+  //  TAB RIWAYAT
+  // ─────────────────────────────────────────────
+  Widget _buildRiwayatTab(BuildContext context) {
+    if (_loadingRiwayat) {
+      return Padding(
+        padding: EdgeInsets.all(_UBP.hPad(context)),
+        child: ShimmerList(count: 5),
+      );
+    }
+    if (_errorRiwayat != null) {
+      return _errorWidget(context, _errorRiwayat!, _fetchRiwayat);
+    }
     if (_riwayat.isEmpty) {
       return _emptyWidget(
-        '📭',
-        'Belum Ada Riwayat',
-        'Selesaikan ujian pertamamu! 💪',
+        context,
+        icon: Icons.inbox_rounded,
+        iconColor: MorotaiColors.textMuted,
+        title: 'Belum Ada Riwayat',
+        subtitle: 'Selesaikan ujian pertamamu!',
       );
     }
     return RefreshIndicator(
       onRefresh: _fetchRiwayat,
       color: MorotaiColors.sky,
       backgroundColor: MorotaiColors.ocean,
-      child: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        physics: const BouncingScrollPhysics(),
-        itemCount: _riwayat.length,
-        itemBuilder: (ctx, i) => _buildRiwayatCard(_riwayat[i]),
-      ),
+      child: _buildRiwayatList(context),
     );
   }
 
-  // ── CARD UJIAN AKTIF ──
-  Widget _buildAktifCard(Map<String, dynamic> ujian, int index) {
+  /// Responsive: 1 column on phone, 2–3 columns on tablet/landscape
+  Widget _buildRiwayatList(BuildContext context) {
+    final cols = _UBP.listColumns(context);
+    final hPad = _UBP.hPad(context);
+
+    if (cols == 1) {
+      return ListView.builder(
+        padding: EdgeInsets.all(hPad),
+        physics: const BouncingScrollPhysics(),
+        itemCount: _riwayat.length,
+        itemBuilder: (ctx, i) => _buildRiwayatCard(context, _riwayat[i]),
+      );
+    }
+
+    return GridView.builder(
+      padding: EdgeInsets.all(hPad),
+      physics: const BouncingScrollPhysics(),
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: cols,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: _UBP.isTabletLarge(context) ? 3.2 : 2.8,
+      ),
+      itemCount: _riwayat.length,
+      itemBuilder: (ctx, i) => _buildRiwayatCard(context, _riwayat[i]),
+    );
+  }
+
+  // ─────────────────────────────────────────────
+  //  CARD UJIAN AKTIF
+  // ─────────────────────────────────────────────
+  Widget _buildAktifCard(
+    BuildContext context,
+    Map<String, dynamic> ujian,
+    int index,
+  ) {
     final colors = [
       [MorotaiColors.sky, MorotaiColors.foam],
       [MorotaiColors.lagoon, MorotaiColors.sky],
@@ -277,6 +409,8 @@ class _UjianPageState extends State<UjianPage>
     final c = colors[index % colors.length];
     final c1 = c[0];
     final c2 = c[1];
+    final isTablet = _UBP.isTablet(context);
+    final iconData = _MapelIcon.get(ujian['mapel'] ?? '');
 
     return GestureDetector(
       onTap: () {
@@ -301,7 +435,7 @@ class _UjianPageState extends State<UjianPage>
           borderRadius: BorderRadius.circular(20),
           child: Stack(
             children: [
-              // Left bar
+              // Left accent bar
               Positioned(
                 left: 0,
                 top: 0,
@@ -318,76 +452,89 @@ class _UjianPageState extends State<UjianPage>
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  isTablet ? 16 : 12,
+                  isTablet ? 16 : 12,
+                  isTablet ? 16 : 12,
+                ),
                 child: Row(
                   children: [
+                    // Mapel icon box — replaces emoji
                     Container(
-                      width: 52,
-                      height: 52,
+                      width: isTablet ? 58 : 50,
+                      height: isTablet ? 58 : 50,
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
-                          colors: [c1.withOpacity(0.2), c2.withOpacity(0.15)],
+                          colors: [c1.withOpacity(0.22), c2.withOpacity(0.15)],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(isTablet ? 18 : 14),
                         border: Border.all(color: c1.withOpacity(0.3)),
                       ),
                       child: Center(
-                        child: Text(
-                          _getEmoji(ujian['mapel'] ?? ''),
-                          style: const TextStyle(fontSize: 24),
+                        child: Icon(
+                          iconData,
+                          color: c1,
+                          size: isTablet ? 28 : 24,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
+                    SizedBox(width: isTablet ? 12 : 10),
+                    Flexible(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
                             ujian['nama'] ?? '-',
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: MorotaiColors.textWhite,
-                              fontSize: 14,
+                              fontSize: isTablet ? 15 : 13.5,
                               fontWeight: FontWeight.w700,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 3),
+                          const SizedBox(height: 2),
                           Text(
                             ujian['mapel'] ?? '-',
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: MorotaiColors.textMuted,
-                              fontSize: 12,
+                              fontSize: isTablet ? 13 : 11.5,
                             ),
                           ),
-                          const SizedBox(height: 7),
-                          Row(
-                            children: [
-                              _chip(
-                                Icons.schedule_rounded,
-                                ujian['jam_mulai'] ?? '-',
-                                c1,
-                              ),
-                              const SizedBox(width: 6),
-                              _chip(
-                                Icons.timer_outlined,
-                                '${ujian['durasi'] ?? '?'} mnt',
-                                MorotaiColors.sand,
-                              ),
-                            ],
+                          const SizedBox(height: 6),
+                          Flexible(
+                            child: Wrap(
+                              spacing: 5,
+                              runSpacing: 3,
+                              children: [
+                                _chip(
+                                  Icons.schedule_rounded,
+                                  ujian['jam_mulai'] ?? '-',
+                                  c1,
+                                ),
+                                _chip(
+                                  Icons.timer_outlined,
+                                  '${ujian['durasi'] ?? '?'} mnt',
+                                  MorotaiColors.sand,
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
                     ),
+                    const SizedBox(width: 8),
+                    // Arrow button
                     Container(
-                      width: 36,
-                      height: 36,
+                      width: isTablet ? 40 : 34,
+                      height: isTablet ? 40 : 34,
                       decoration: BoxDecoration(
                         gradient: LinearGradient(colors: [c1, c2]),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(isTablet ? 14 : 11),
                         boxShadow: [
                           BoxShadow(
                             color: c1.withOpacity(0.4),
@@ -412,9 +559,10 @@ class _UjianPageState extends State<UjianPage>
     );
   }
 
-  // ── CARD RIWAYAT ──
-  Widget _buildRiwayatCard(Map<String, dynamic> item) {
-    // Handle both 'nilai' (API response) and 'score' (fallback)
+  // ─────────────────────────────────────────────
+  //  CARD RIWAYAT - OPTIMIZED FOR NO OVERFLOW
+  // ─────────────────────────────────────────────
+  Widget _buildRiwayatCard(BuildContext context, Map<String, dynamic> item) {
     final scoreValue = item['nilai'] ?? item['score'];
     final score = scoreValue == '-' || scoreValue == null
         ? null
@@ -424,121 +572,215 @@ class _UjianPageState extends State<UjianPage>
 
     final scoreColor = score == null
         ? MorotaiColors.textMuted
-        : (score as num) >= 80
+        : score >= 80
         ? MorotaiColors.palm
-        : (score as num) >= 60
+        : score >= 60
         ? MorotaiColors.sand
         : MorotaiColors.coral;
 
-    return GestureDetector(
+    final isTablet = _UBP.isTablet(context);
+    final iconData = _MapelIcon.get(item['mapel'] ?? item['subject'] ?? '');
+
+    return InkWell(
       onTap: () {
         HapticFeedback.mediumImpact();
         Navigator.pushNamed(context, '/ujian-hasil', arguments: item);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                  SizedBox(width: 8),
+                  Text('Melihat detail hasil ujian'),
+                ],
+              ),
+              backgroundColor: MorotaiColors.lagoon,
+              duration: const Duration(seconds: 1),
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          );
+        }
       },
+      onLongPress: () {
+        HapticFeedback.heavyImpact();
+        Navigator.pushNamed(context, '/ujian-detail', arguments: item);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Row(
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                  SizedBox(width: 8),
+                  Text('Info detail ujian'),
+                ],
+              ),
+              backgroundColor: MorotaiColors.sky,
+              duration: const Duration(seconds: 1),
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          );
+        }
+      },
+      borderRadius: BorderRadius.circular(16),
       child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: EdgeInsets.all(isTablet ? 14 : 10),
         decoration: BoxDecoration(
           color: MorotaiColors.ocean,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(color: MorotaiColors.shallows.withOpacity(0.3)),
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Mapel icon box — replaces emoji
             Container(
-              width: 48,
-              height: 48,
+              width: isTablet ? 44 : 38,
+              height: isTablet ? 44 : 38,
               decoration: BoxDecoration(
-                color: MorotaiColors.shallows.withOpacity(0.2),
-                borderRadius: BorderRadius.circular(14),
+                color: MorotaiColors.shallows.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(isTablet ? 16 : 13),
                 border: Border.all(
                   color: MorotaiColors.shallows.withOpacity(0.3),
                 ),
               ),
               child: Center(
-                child: Text(
-                  _getEmoji(item['mapel'] ?? item['subject'] ?? ''),
-                  style: const TextStyle(fontSize: 22),
+                child: Icon(
+                  iconData,
+                  color: MorotaiColors.sky.withOpacity(0.8),
+                  size: isTablet ? 20 : 18,
                 ),
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
+            SizedBox(width: isTablet ? 12 : 10),
+            Flexible(
+              fit: FlexFit.loose,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    item['nama'] ?? item['exam_title'] ?? '-',
-                    style: const TextStyle(
-                      color: MorotaiColors.textWhite,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
+                  Flexible(
+                    child: Text(
+                      item['nama'] ?? item['exam_title'] ?? '-',
+                      style: TextStyle(
+                        color: MorotaiColors.textWhite,
+                        fontSize: isTablet ? 14 : 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 1),
                   Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.calendar_today_outlined,
                         color: MorotaiColors.textDim,
-                        size: 11,
+                        size: 10,
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        item['tanggal'] ?? '-',
-                        style: const TextStyle(
-                          color: MorotaiColors.textDim,
-                          fontSize: 11,
+                      const SizedBox(width: 3),
+                      Flexible(
+                        child: Text(
+                          item['tanggal'] ?? '-',
+                          style: TextStyle(
+                            color: MorotaiColors.textDim,
+                            fontSize: 10,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
+                  // Status badge
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 2,
-                    ),
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
                       color: MorotaiColors.palm.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(5),
                       border: Border.all(
                         color: MorotaiColors.palm.withOpacity(0.25),
                       ),
                     ),
-                    child: Text(
-                      item['status'] ?? 'Selesai',
-                      style: const TextStyle(
-                        color: MorotaiColors.palm,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.check_circle_rounded,
+                          color: MorotaiColors.palm,
+                          size: 8,
+                        ),
+                        const SizedBox(width: 2),
+                        Text(
+                          item['status'] ?? 'Selesai',
+                          style: TextStyle(
+                            color: MorotaiColors.palm,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  score != null ? '$score' : '-',
-                  style: TextStyle(
-                    color: scoreColor,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w900,
+            // Score column
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      score != null ? '$score' : '-',
+                      strutStyle: const StrutStyle(height: 0.85),
+                      style: TextStyle(
+                        color: scoreColor,
+                        fontSize: isTablet ? 26 : 22,
+                        fontWeight: FontWeight.w900,
+                        height: 0.9,
+                      ),
+                    ),
                   ),
-                ),
-                Text(
-                  'Nilai',
-                  style: const TextStyle(
-                    color: MorotaiColors.textDim,
-                    fontSize: 10,
+                  const SizedBox(height: 1),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.star_rounded,
+                        color: scoreColor.withOpacity(0.7),
+                        size: 9,
+                      ),
+                      const SizedBox(width: 2),
+                      Text(
+                        'Nilai',
+                        style: TextStyle(
+                          color: MorotaiColors.textDim,
+                          fontSize: isTablet ? 10 : 9,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
@@ -546,7 +788,9 @@ class _UjianPageState extends State<UjianPage>
     );
   }
 
-  // ── Helpers ──
+  // ─────────────────────────────────────────────
+  //  SHARED HELPER WIDGETS
+  // ─────────────────────────────────────────────
   Widget _chip(IconData icon, String label, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
@@ -573,121 +817,152 @@ class _UjianPageState extends State<UjianPage>
     );
   }
 
-  Widget _loadingWidget(String msg) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 40,
-            height: 40,
-            child: CircularProgressIndicator(
-              strokeWidth: 3,
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                MorotaiColors.sky,
-              ),
-              backgroundColor: MorotaiColors.shallows.withOpacity(0.3),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            msg,
-            style: const TextStyle(
-              color: MorotaiColors.textMuted,
-              fontSize: 13,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _errorWidget(String msg, VoidCallback onRetry) {
+  Widget _errorWidget(BuildContext context, String msg, VoidCallback onRetry) {
+    final isTablet = _UBP.isTablet(context);
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('🌪️', style: TextStyle(fontSize: 40)),
-            const SizedBox(height: 10),
-            Text(
-              msg,
-              style: const TextStyle(
-                color: MorotaiColors.textMuted,
-                fontSize: 13,
-              ),
-              textAlign: TextAlign.center,
+        padding: EdgeInsets.all(_UBP.hPad(context)),
+        child: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: 400,
+              maxHeight: double.infinity,
             ),
-            const SizedBox(height: 14),
-            ElevatedButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh_rounded, size: 16),
-              label: const Text('Coba Lagi'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: MorotaiColors.lagoon,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: isTablet ? 72 : 64,
+                  height: isTablet ? 72 : 64,
+                  decoration: BoxDecoration(
+                    color: MorotaiColors.coral.withOpacity(0.1),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: MorotaiColors.coral.withOpacity(0.25),
+                    ),
+                  ),
+                  child: Center(
+                    child: Icon(
+                      Icons.cloud_off_rounded,
+                      color: MorotaiColors.coral,
+                      size: isTablet ? 36 : 32,
+                    ),
+                  ),
                 ),
-              ),
+                SizedBox(height: isTablet ? 18 : 14),
+                Text(
+                  'Ombak Menghalangi!',
+                  style: TextStyle(
+                    color: MorotaiColors.textWhite,
+                    fontSize: isTablet ? 17 : 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                  child: Text(
+                    msg,
+                    style: TextStyle(
+                      color: MorotaiColors.textMuted,
+                      fontSize: isTablet ? 13.5 : 13,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: onRetry,
+                    icon: Icon(Icons.refresh_rounded, size: isTablet ? 16 : 15),
+                    label: Text(
+                      isTablet ? 'Coba Lagi' : 'Coba Lagi',
+                      style: TextStyle(fontSize: isTablet ? 14 : 13),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: MorotaiColors.lagoon,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isTablet ? 24 : 20,
+                        vertical: isTablet ? 12 : 10,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _emptyWidget(String emoji, String title, String subtitle) {
+  Widget _emptyWidget(
+    BuildContext context, {
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+  }) {
+    final isTablet = _UBP.isTablet(context);
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(emoji, style: const TextStyle(fontSize: 50)),
-            const SizedBox(height: 12),
-            Text(
-              title,
-              style: const TextStyle(
-                color: MorotaiColors.textWhite,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
+        padding: EdgeInsets.all(_UBP.hPad(context)),
+        child: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: isTablet ? 84 : 72,
+                  height: isTablet ? 84 : 72,
+                  decoration: BoxDecoration(
+                    color: iconColor.withOpacity(0.1),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: iconColor.withOpacity(0.2)),
+                  ),
+                  child: Center(
+                    child: Icon(
+                      icon,
+                      color: iconColor,
+                      size: isTablet ? 42 : 36,
+                    ),
+                  ),
+                ),
+                SizedBox(height: isTablet ? 18 : 14),
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: MorotaiColors.textWhite,
+                    fontSize: isTablet ? 18 : 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12.0),
+                  child: Text(
+                    subtitle,
+                    style: TextStyle(
+                      color: MorotaiColors.textMuted,
+                      fontSize: isTablet ? 14 : 13,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              subtitle,
-              style: const TextStyle(
-                color: MorotaiColors.textMuted,
-                fontSize: 13,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
+          ),
         ),
       ),
     );
-  }
-
-  String _getEmoji(String mapel) {
-    final m = mapel.toLowerCase();
-    if (m.contains('mat')) return '📐';
-    if (m.contains('fis')) return '⚛️';
-    if (m.contains('kim')) return '🧪';
-    if (m.contains('bio')) return '🌿';
-    if (m.contains('ipa')) return '🔬';
-    if (m.contains('ips') || m.contains('sejar')) return '🗺️';
-    if (m.contains('ing')) return '🇬🇧';
-    if (m.contains('ind')) return '🇮🇩';
-    if (m.contains('agam')) return '☪️';
-    if (m.contains('pjok') || m.contains('olah')) return '⚽';
-    if (m.contains('seni')) return '🎨';
-    if (m.contains('tik') || m.contains('info') || m.contains('komp'))
-      return '💻';
-    if (m.contains('ekonom')) return '📈';
-    if (m.contains('geo')) return '🌏';
-    return '📝';
   }
 }

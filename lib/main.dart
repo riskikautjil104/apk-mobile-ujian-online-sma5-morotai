@@ -1,111 +1,128 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:mobile_sma_5/pages/ujian_cetak_page.dart';
 import 'pages/login_page.dart';
 import 'pages/dashboard_page.dart';
 import 'pages/ujian_detail_page.dart';
 import 'pages/ujian_hasil_page.dart';
 import 'pages/onboarding_page.dart';
-import 'providers/config_provider.dart';
 import 'config/morotai_colors.dart';
+import 'config/app_config.dart';
+import 'services/config_service.dart';
+import 'package:shimmer/shimmer.dart';
 
 void main() {
   runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
 
   @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  final ConfigService _configService = ConfigService();
+  AppConfig _config = AppConfig.defaultConfig();
+  bool _isLoading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadConfig();
+  }
+
+  Future<void> _loadConfig() async {
+    try {
+      final config = await _configService.getConfig();
+      if (mounted) {
+        setState(() {
+          _config = config;
+          _isLoading = false;
+        });
+      } else {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _config = AppConfig.defaultConfig();
+          _isLoading = false;
+          _error = e.toString();
+        });
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) => ConfigProvider()..initialize(),
-      child: Consumer<ConfigProvider>(
-        builder: (context, configProvider, child) {
-          // Tampilkan loading screen dulu selagi ambil config
-          if (configProvider.isLoading) {
-            return MaterialApp(
-              debugShowCheckedModeBanner: false,
-              home: const _LoadingScreen(),
-            );
-          }
+    // Loading
+    if (_isLoading) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Shimmer.fromColors(
+          baseColor: MorotaiColors.deep,
+          highlightColor: MorotaiColors.shimmer,
+          period: Duration(milliseconds: 1500),
+          child: _LoadingScreen(),
+        ),
+      );
+    }
 
-          // Cek maintenance mode
-          if (configProvider.isMaintenanceMode) {
-            return MaterialApp(
-              debugShowCheckedModeBanner: false,
-              theme: ThemeData.dark().copyWith(
-                scaffoldBackgroundColor: MorotaiColors.abyssal,
-              ),
-              home: _MaintenanceScreen(
-                message: configProvider.maintenanceMessage,
-              ),
-            );
-          }
+    // Error or no config - gunakan default
+    final config = _config;
 
-          // Pakai tema dinamis dari config
-          return MaterialApp(
-            title: configProvider.appName,
-            debugShowCheckedModeBanner: false,
-            theme: _buildTheme(configProvider),
-            initialRoute: configProvider.features.showOnboarding 
-                ? '/onboarding' 
-                : '/login',
-            routes: {
-              '/onboarding': (context) => OnboardingPage(),
-              '/login': (context) => LoginPage(),
-              '/dashboard': (context) => DashboardPage(),
-              '/ujian-detail': (context) => UjianDetailPage(),
-              '/ujian-hasil': (context) => UjianHasilPage(),
-            },
-            builder: (context, child) {
-              return LayoutBuilder(
-                builder: (context, constraints) {
-                  if (constraints.maxWidth > 600) {
-                    return Center(child: Container(width: 600, child: child));
-                  }
-                  return child!;
-                },
-              );
-            },
-          );
-        },
-      ),
+    // Maintenance mode
+    if (config.maintenanceMode) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData.dark().copyWith(
+          scaffoldBackgroundColor: MorotaiColors.abyssal,
+        ),
+        home: _MaintenanceScreen(message: config.maintenanceMessage),
+      );
+    }
+
+    // Normal app - gunakan default jika null
+    final appName = _config.appName ?? 'SIMORO';
+
+    return MaterialApp(
+      title: appName,
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData.dark(),
+      home: LoginPage(),
+      routes: {
+        '/dashboard': (context) => DashboardPage(),
+        '/onboarding': (context) => OnboardingPage(),
+        '/ujian-detail': (context) => UjianDetailPage(),
+        '/ujian-hasil': (context) => UjianHasilPage(),
+        '/ujian-cetak': (context) => const UjianCetakPage(),
+      },
     );
   }
 
-  /// Build tema - kombinasi config dinamis + fallback ke MorotaiColors
-  ThemeData _buildTheme(ConfigProvider configProvider) {
-    // Coba pakai tema dinamis, fallback ke MorotaiColors kalau gagal
-    try {
-      final theme = configProvider.getThemeData();
-      if (theme != null) return theme;
-    } catch (e) {
-      print('Gunakan tema default: $e');
-    }
-
-    // Tema default (fallback)
-    return ThemeData(
+  ThemeData _buildSafeTheme() {
+    return ThemeData.dark().copyWith(
+      scaffoldBackgroundColor: MorotaiColors.abyssal,
       colorScheme: ColorScheme.dark(
         primary: MorotaiColors.lagoon,
         secondary: MorotaiColors.sky,
         surface: MorotaiColors.ocean,
-        background: MorotaiColors.abyssal,
         error: MorotaiColors.coral,
       ),
-      scaffoldBackgroundColor: MorotaiColors.abyssal,
-      useMaterial3: true,
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: MorotaiColors.deep,
         foregroundColor: MorotaiColors.textWhite,
         elevation: 0,
       ),
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
         backgroundColor: MorotaiColors.deep,
         selectedItemColor: MorotaiColors.sky,
         unselectedItemColor: MorotaiColors.textDim,
-        showUnselectedLabels: true,
         type: BottomNavigationBarType.fixed,
-        elevation: 0,
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
@@ -114,7 +131,46 @@ class MyApp extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
-          textStyle: const TextStyle(fontWeight: FontWeight.bold),
+          elevation: 0,
+        ),
+      ),
+    );
+  }
+
+  ThemeData _buildTheme(AppConfig? config) {
+    config = config ?? AppConfig.defaultConfig();
+    final theme = config.theme ?? AppTheme.defaultTheme();
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      scaffoldBackgroundColor: theme.backgroundColor ?? Colors.black,
+      colorScheme: ColorScheme.dark(
+        primary: theme.primaryColor ?? Colors.blue,
+        secondary: theme.secondaryColor ?? Colors.blueGrey,
+        surface: theme.surfaceColor ?? Colors.grey,
+        error: theme.errorColor ?? Colors.red,
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: MorotaiColors.deep,
+        foregroundColor: theme.textPrimaryColor ?? Colors.white,
+        elevation: 0,
+      ),
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: MorotaiColors.deep,
+        selectedItemColor: theme.secondaryColor ?? Colors.blueGrey,
+        unselectedItemColor: MorotaiColors.textDim,
+        showUnselectedLabels: true,
+        type: BottomNavigationBarType.fixed,
+        elevation: 0,
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: theme.primaryColor ?? Colors.blue,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
           elevation: 0,
         ),
       ),
@@ -135,22 +191,16 @@ class MyApp extends StatelessWidget {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(
-            color: MorotaiColors.lagoon,
-            width: 1.5,
-          ),
+          borderSide: BorderSide(color: theme.primaryColor, width: 1.5),
         ),
-        labelStyle: const TextStyle(color: MorotaiColors.textMuted),
-        hintStyle: const TextStyle(color: MorotaiColors.textDim),
+        labelStyle: TextStyle(color: theme.textSecondaryColor ?? Colors.grey),
+        hintStyle: TextStyle(color: MorotaiColors.textDim),
       ),
     );
   }
 }
 
-/// Loading screen selagi ambil konfigurasi
 class _LoadingScreen extends StatelessWidget {
-  const _LoadingScreen();
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -159,55 +209,43 @@ class _LoadingScreen extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // Logo animate
+            // Shimmer Logo
             Container(
               width: 100,
               height: 100,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: const LinearGradient(
-                  colors: [MorotaiColors.lagoon, MorotaiColors.foam],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: MorotaiColors.lagoon.withOpacity(0.5),
-                    blurRadius: 30,
-                    spreadRadius: 5,
-                  ),
-                ],
-              ),
-              child: const Center(
-                child: Text('🌊', style: TextStyle(fontSize: 45)),
+                color: MorotaiColors.deep.withOpacity(0.3),
               ),
             ),
             const SizedBox(height: 24),
-            const Text(
-              'SIMORO',
-              style: TextStyle(
-                color: MorotaiColors.textWhite,
-                fontSize: 28,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 6,
+            // Shimmer Title
+            Container(
+              width: 160,
+              height: 36,
+              decoration: BoxDecoration(
+                color: MorotaiColors.deep.withOpacity(0.3),
+                borderRadius: BorderRadius.circular(8),
               ),
             ),
             const SizedBox(height: 8),
-            Text(
-              'Memuat konfigurasi...',
-              style: TextStyle(
-                color: MorotaiColors.textMuted,
-                fontSize: 14,
+            // Shimmer Subtitle
+            Container(
+              width: 140,
+              height: 16,
+              decoration: BoxDecoration(
+                color: MorotaiColors.deep.withOpacity(0.3),
+                borderRadius: BorderRadius.circular(4),
               ),
             ),
             const SizedBox(height: 32),
-            SizedBox(
+            // Shimmer Bar
+            Container(
               width: 40,
               height: 40,
-              child: CircularProgressIndicator(
-                strokeWidth: 3,
-                valueColor: AlwaysStoppedAnimation<Color>(MorotaiColors.sky),
-                backgroundColor: MorotaiColors.shallows.withOpacity(0.3),
+              decoration: BoxDecoration(
+                color: MorotaiColors.deep.withOpacity(0.3),
+                borderRadius: BorderRadius.circular(20),
               ),
             ),
           ],
@@ -217,7 +255,31 @@ class _LoadingScreen extends StatelessWidget {
   }
 }
 
-/// Maintenance screen - tampil kalau server sedang maintenance
+class ShimmerLoading extends StatelessWidget {
+  const ShimmerLoading({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ShaderMask(
+      shaderCallback: (bounds) => LinearGradient(
+        colors: [
+          MorotaiColors.shallows.withOpacity(0.0),
+          MorotaiColors.shimmer.withOpacity(0.6),
+          MorotaiColors.shallows.withOpacity(0.0),
+        ],
+        stops: const [0.0, 0.5, 1.0],
+      ).createShader(bounds),
+      child: AnimatedBuilder(
+        animation: AnimationController(
+          vsync: Navigator.of(context).context as TickerProviderStateMixin,
+          duration: Duration(milliseconds: 1500),
+        )..repeat(),
+        builder: (context, child) => _LoadingScreen(),
+      ),
+    );
+  }
+}
+
 class _MaintenanceScreen extends StatelessWidget {
   final String message;
 
@@ -259,23 +321,12 @@ class _MaintenanceScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Text(
-                message.isNotEmpty 
-                    ? message 
-                    : 'Sedang ada pembaruan sistem.\nSilakan coba lagi nanti.',
+                message.isNotEmpty ? message : 'Sedang ada pembaruan sistem.',
                 style: const TextStyle(
                   color: MorotaiColors.textMuted,
                   fontSize: 14,
-                  height: 1.6,
                 ),
                 textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 32),
-              Text(
-                '🏝️ Pulau Morotai, Maluku Utara',
-                style: TextStyle(
-                  color: MorotaiColors.textDim,
-                  fontSize: 12,
-                ),
               ),
             ],
           ),

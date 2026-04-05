@@ -7,6 +7,8 @@ import '../config/api_config.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+
   @override
   State<LoginPage> createState() => _LoginPageState();
 }
@@ -26,10 +28,12 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-    ));
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+      ),
+    );
     _waveController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 5),
@@ -67,6 +71,22 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
           'password': _passwordController.text,
         }),
       );
+
+      print(
+        'Login response: status=${response.statusCode}, body preview=${response.body.length > 200 ? '${response.body.substring(0, 200)}...' : response.body}',
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception('HTTP ${response.statusCode}: ${response.body}');
+      }
+
+      if (response.body.startsWith('<!DOCTYPE') ||
+          response.body.startsWith('<html')) {
+        throw FormatException(
+          'Server returned HTML (wrong endpoint?). Body: ${response.body.length > 100 ? response.body.substring(0, 100) : response.body}',
+        );
+      }
+
       final data = jsonDecode(response.body);
       if (response.statusCode == 200 && data['token'] != null) {
         final prefs = await SharedPreferences.getInstance();
@@ -77,10 +97,16 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
         setState(() => _error = msg);
         _showErrorDialog(msg);
       }
-    } catch (e) {
-      final msg = 'Terjadi error: $e';
+    } on FormatException catch (e) {
+      final msg = 'Invalid JSON response (HTML page returned): $e';
       setState(() => _error = msg);
       _showErrorDialog(msg);
+      print('FormatException details: $e');
+    } catch (e) {
+      final msg = 'Login error: $e';
+      setState(() => _error = msg);
+      _showErrorDialog(msg);
+      print('Login error: $e');
     } finally {
       setState(() => _loading = false);
     }
@@ -117,7 +143,10 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: const Color(0xFFFF7F6B).withOpacity(0.12),
-                  border: Border.all(color: const Color(0xFFFF7F6B).withOpacity(0.35), width: 1.5),
+                  border: Border.all(
+                    color: const Color(0xFFFF7F6B).withOpacity(0.35),
+                    width: 1.5,
+                  ),
                 ),
                 child: const Center(
                   child: Text('🌊', style: TextStyle(fontSize: 30)),
@@ -181,7 +210,11 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
             child: Container(
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [Color(0xFF020D18), Color(0xFF051B2C), Color(0xFF082D45)],
+                  colors: [
+                    Color(0xFF020D18),
+                    Color(0xFF051B2C),
+                    Color(0xFF082D45),
+                  ],
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                 ),
@@ -236,7 +269,10 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
               animation: _waveController,
               builder: (_, __) => CustomPaint(
                 size: Size(MediaQuery.of(context).size.width, 140),
-                painter: _WavePainter(_waveController.value, const Color(0xFF0090C8).withOpacity(0.09)),
+                painter: _WavePainter(
+                  _waveController.value,
+                  const Color(0xFF0090C8).withOpacity(0.09),
+                ),
               ),
             ),
           ),
@@ -299,11 +335,16 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                         ),
                         const SizedBox(height: 8),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 5,
+                          ),
                           decoration: BoxDecoration(
                             color: const Color(0xFF0090C8).withOpacity(0.12),
                             borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: const Color(0xFF0090C8).withOpacity(0.25)),
+                            border: Border.all(
+                              color: const Color(0xFF0090C8).withOpacity(0.25),
+                            ),
                           ),
                           child: const Text(
                             '🏝️  Sistem Ujian Online Morotai',
@@ -325,7 +366,9 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                       decoration: BoxDecoration(
                         color: const Color(0xFF082D45),
                         borderRadius: BorderRadius.circular(28),
-                        border: Border.all(color: const Color(0xFF0E5A80).withOpacity(0.45)),
+                        border: Border.all(
+                          color: const Color(0xFF0E5A80).withOpacity(0.45),
+                        ),
                         boxShadow: [
                           BoxShadow(
                             color: const Color(0xFF0090C8).withOpacity(0.1),
@@ -351,7 +394,10 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                             const SizedBox(height: 4),
                             const Text(
                               'Selami ilmu bersama kami',
-                              style: TextStyle(color: Color(0xFF7FBDD4), fontSize: 13),
+                              style: TextStyle(
+                                color: Color(0xFF7FBDD4),
+                                fontSize: 13,
+                              ),
                             ),
                             const SizedBox(height: 26),
 
@@ -361,13 +407,17 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                             TextFormField(
                               controller: _emailController,
                               keyboardType: TextInputType.emailAddress,
-                              style: const TextStyle(color: Color(0xFFF0FAFF), fontSize: 14),
+                              style: const TextStyle(
+                                color: Color(0xFFF0FAFF),
+                                fontSize: 14,
+                              ),
                               decoration: _inputDecoration(
                                 hint: 'contoh@email.com',
                                 icon: Icons.email_outlined,
                               ),
-                              validator: (v) =>
-                                  v == null || v.isEmpty ? 'Email wajib diisi' : null,
+                              validator: (v) => v == null || v.isEmpty
+                                  ? 'Email wajib diisi'
+                                  : null,
                             ),
 
                             const SizedBox(height: 18),
@@ -378,25 +428,32 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                             TextFormField(
                               controller: _passwordController,
                               obscureText: _obscurePassword,
-                              style: const TextStyle(color: Color(0xFFF0FAFF), fontSize: 14),
-                              decoration: _inputDecoration(
-                                hint: '••••••••',
-                                icon: Icons.lock_outline_rounded,
-                              ).copyWith(
-                                suffixIcon: IconButton(
-                                  icon: Icon(
-                                    _obscurePassword
-                                        ? Icons.visibility_off_outlined
-                                        : Icons.visibility_outlined,
-                                    color: const Color(0xFF3A7A99),
-                                    size: 20,
-                                  ),
-                                  onPressed: () =>
-                                      setState(() => _obscurePassword = !_obscurePassword),
-                                ),
+                              style: const TextStyle(
+                                color: Color(0xFFF0FAFF),
+                                fontSize: 14,
                               ),
-                              validator: (v) =>
-                                  v == null || v.isEmpty ? 'Password wajib diisi' : null,
+                              decoration:
+                                  _inputDecoration(
+                                    hint: '••••••••',
+                                    icon: Icons.lock_outline_rounded,
+                                  ).copyWith(
+                                    suffixIcon: IconButton(
+                                      icon: Icon(
+                                        _obscurePassword
+                                            ? Icons.visibility_off_outlined
+                                            : Icons.visibility_outlined,
+                                        color: const Color(0xFF3A7A99),
+                                        size: 20,
+                                      ),
+                                      onPressed: () => setState(
+                                        () => _obscurePassword =
+                                            !_obscurePassword,
+                                      ),
+                                    ),
+                                  ),
+                              validator: (v) => v == null || v.isEmpty
+                                  ? 'Password wajib diisi'
+                                  : null,
                             ),
 
                             const SizedBox(height: 28),
@@ -415,7 +472,9 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                                       },
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: const Color(0xFF0090C8),
-                                  disabledBackgroundColor: const Color(0xFF0E5A80),
+                                  disabledBackgroundColor: const Color(
+                                    0xFF0E5A80,
+                                  ),
                                   foregroundColor: Colors.white,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(16),
@@ -432,7 +491,8 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
                                         ),
                                       )
                                     : const Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
                                         children: [
                                           Text(
                                             'Masuk',
@@ -486,7 +546,10 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
     );
   }
 
-  InputDecoration _inputDecoration({required String hint, required IconData icon}) {
+  InputDecoration _inputDecoration({
+    required String hint,
+    required IconData icon,
+  }) {
     return InputDecoration(
       hintText: hint,
       hintStyle: const TextStyle(color: Color(0xFF3A7A99), fontSize: 14),
@@ -529,13 +592,17 @@ class _WavePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color..style = PaintingStyle.fill;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
     final path = Path();
     path.moveTo(0, size.height * 0.5);
     for (double x = 0; x <= size.width; x++) {
-      final y = size.height * 0.5 +
+      final y =
+          size.height * 0.5 +
           math.sin((x / size.width * 2 * math.pi) + (progress * 2 * math.pi)) *
-              size.height * 0.25;
+              size.height *
+              0.25;
       path.lineTo(x, y);
     }
     path.lineTo(size.width, size.height);
@@ -543,13 +610,19 @@ class _WavePainter extends CustomPainter {
     path.close();
     canvas.drawPath(path, paint);
 
-    final paint2 = Paint()..color = color.withOpacity(0.6)..style = PaintingStyle.fill;
+    final paint2 = Paint()
+      ..color = color.withOpacity(0.6)
+      ..style = PaintingStyle.fill;
     final path2 = Path();
     path2.moveTo(0, size.height * 0.6);
     for (double x = 0; x <= size.width; x++) {
-      final y = size.height * 0.6 +
-          math.sin((x / size.width * 2 * math.pi) + (progress * 2 * math.pi) + 1.5) *
-              size.height * 0.18;
+      final y =
+          size.height * 0.6 +
+          math.sin(
+                (x / size.width * 2 * math.pi) + (progress * 2 * math.pi) + 1.5,
+              ) *
+              size.height *
+              0.18;
       path2.lineTo(x, y);
     }
     path2.lineTo(size.width, size.height);

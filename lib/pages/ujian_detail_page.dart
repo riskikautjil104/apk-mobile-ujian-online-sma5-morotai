@@ -8,7 +8,11 @@ import 'dart:math' as math;
 import '../config/morotai_colors.dart';
 import '../config/api_config.dart';
 
+import '../widgets/ck_editor_content.dart';
+
 class UjianDetailPage extends StatefulWidget {
+  const UjianDetailPage({super.key});
+
   @override
   State<UjianDetailPage> createState() => _UjianDetailPageState();
 }
@@ -27,7 +31,7 @@ class _UjianDetailPageState extends State<UjianDetailPage>
   List<dynamic> _questions = [];
 
   // Key = question_id.toString(), Value = jawaban key (misal "A", "B", "true", atau teks essay)
-  Map<String, String> _answers = {};
+  final Map<String, String> _answers = {};
   int _currentIndex = 0;
 
   Timer? _timer;
@@ -39,6 +43,7 @@ class _UjianDetailPageState extends State<UjianDetailPage>
   @override
   void initState() {
     super.initState();
+    // FlutterWindowManager.addFlags(FlutterWindowManager.FLAG_SECURE);
     _waveController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 4),
@@ -53,9 +58,18 @@ class _UjianDetailPageState extends State<UjianDetailPage>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_ujianInfo == null) {
-      _ujianInfo =
-          ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>;
-      _fetchDetail();
+      final args =
+          ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>? ??
+          {};
+      _ujianInfo = args;
+      if (args.isEmpty || !args.containsKey('id')) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _showErrorSnack('Data ujian tidak lengkap');
+          Navigator.pop(context);
+        });
+      } else {
+        _fetchDetail();
+      }
     }
   }
 
@@ -64,6 +78,7 @@ class _UjianDetailPageState extends State<UjianDetailPage>
     _timer?.cancel();
     _waveController.dispose();
     _pulseController.dispose();
+    // FlutterWindowManager.clearFlags(FlutterWindowManager.FLAG_SECURE);
     super.dispose();
   }
 
@@ -123,7 +138,12 @@ class _UjianDetailPageState extends State<UjianDetailPage>
     });
     try {
       final token = await _getToken();
-      final id = _ujianInfo!['id'];
+      final id = _ujianInfo?['id'] ?? 0;
+      if (id == 0) {
+        setState(() => _error = 'ID ujian tidak valid');
+        _loadingDetail = false;
+        return;
+      }
       final res = await http.get(
         Uri.parse('${ApiConfig.baseUrl}/api/siswa/ujian/$id'),
         headers: {'Authorization': 'Bearer $token'},
@@ -139,8 +159,8 @@ class _UjianDetailPageState extends State<UjianDetailPage>
           _questions = _detail!['questions'] ?? [];
           _remainingSeconds = remainingFromApi != null
               ? (remainingFromApi is int
-                  ? remainingFromApi
-                  : remainingFromApi.toInt())
+                    ? remainingFromApi
+                    : remainingFromApi.toInt())
               : durasi * 60;
         });
       } else {
@@ -157,7 +177,11 @@ class _UjianDetailPageState extends State<UjianDetailPage>
     setState(() => _starting = true);
     try {
       final token = await _getToken();
-      final id = _ujianInfo!['id'];
+      final id = _ujianInfo?['id'] ?? 0;
+      if (id == 0) {
+        _showErrorSnack('ID ujian tidak valid');
+        return;
+      }
       final res = await http.post(
         Uri.parse('${ApiConfig.baseUrl}/api/siswa/ujian/$id/mulai'),
         headers: {'Authorization': 'Bearer $token'},
@@ -214,7 +238,12 @@ class _UjianDetailPageState extends State<UjianDetailPage>
 
     try {
       final token = await _getToken();
-      final id = _ujianInfo!['id'];
+      final id = _ujianInfo?['id'] ?? 0;
+      if (id == 0) {
+        _showErrorSnack('ID ujian tidak valid');
+        setState(() => _submitting = false);
+        return;
+      }
 
       // Format: {"answers": {"1": "A", "2": "teks essay"}}
       // Key = question id (String), Value = jawaban key atau teks
@@ -387,8 +416,7 @@ class _UjianDetailPageState extends State<UjianDetailPage>
                       ),
                       child: Text(
                         confirmLabel,
-                        style:
-                            const TextStyle(fontWeight: FontWeight.w700),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
                   ),
@@ -408,8 +436,7 @@ class _UjianDetailPageState extends State<UjianDetailPage>
         content: Text(msg),
         backgroundColor: MorotaiColors.coral.withOpacity(0.9),
         behavior: SnackBarBehavior.floating,
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }
@@ -437,10 +464,10 @@ class _UjianDetailPageState extends State<UjianDetailPage>
       body: _loadingDetail
           ? _loadingWidget()
           : _error != null
-              ? _errorWidget()
-              : !_started
-                  ? _buildPraUjian()
-                  : _buildSoalView(),
+          ? _errorWidget()
+          : !_started
+          ? _buildPraUjian()
+          : _buildSoalView(),
     );
   }
 
@@ -508,14 +535,12 @@ class _UjianDetailPageState extends State<UjianDetailPage>
                         0.12 + 0.06 * _pulseController.value,
                       ),
                       borderRadius: BorderRadius.circular(10),
-                      border:
-                          Border.all(color: _timerColor.withOpacity(0.4)),
+                      border: Border.all(color: _timerColor.withOpacity(0.4)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.timer_rounded,
-                            color: _timerColor, size: 13),
+                        Icon(Icons.timer_rounded, color: _timerColor, size: 13),
                         const SizedBox(width: 5),
                         Text(
                           _timerText,
@@ -523,9 +548,7 @@ class _UjianDetailPageState extends State<UjianDetailPage>
                             color: _timerColor,
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures()
-                            ],
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
@@ -547,7 +570,7 @@ class _UjianDetailPageState extends State<UjianDetailPage>
 
   // ── PRA UJIAN ──
   Widget _buildPraUjian() {
-    final ujian = _ujianInfo!;
+    final ujian = _ujianInfo ?? {};
     // Support both key formats (from list vs detail API)
     final durasi = ujian['durasi'] ?? _detail?['duration'] ?? 0;
     final jamMulai = ujian['jam_mulai'] ?? '-';
@@ -649,11 +672,12 @@ class _UjianDetailPageState extends State<UjianDetailPage>
                       children: [
                         _infoChip(Icons.timer_rounded, '$durasi menit'),
                         if (jamMulai != '-')
-                          _infoChip(Icons.schedule_rounded,
-                              '$jamMulai – $jamSelesai'),
-                        if (jumlahSoal > 0)
                           _infoChip(
-                              Icons.quiz_rounded, '$jumlahSoal soal'),
+                            Icons.schedule_rounded,
+                            '$jamMulai – $jamSelesai',
+                          ),
+                        if (jumlahSoal > 0)
+                          _infoChip(Icons.quiz_rounded, '$jumlahSoal soal'),
                       ],
                     ),
                   ],
@@ -696,15 +720,20 @@ class _UjianDetailPageState extends State<UjianDetailPage>
                   ],
                 ),
                 const SizedBox(height: 14),
-                _guideItem('📱',
-                    'Jangan keluar dari aplikasi selama ujian berlangsung'),
                 _guideItem(
-                    '⏱️', 'Ujian akan otomatis submit saat waktu habis'),
-                _guideItem('✅',
-                    'Pastikan semua soal sudah dijawab sebelum submit'),
+                  '📱',
+                  'Jangan keluar dari aplikasi selama ujian berlangsung',
+                ),
+                _guideItem('⏱️', 'Ujian akan otomatis submit saat waktu habis'),
+                _guideItem(
+                  '✅',
+                  'Pastikan semua soal sudah dijawab sebelum submit',
+                ),
                 _guideItem('🌐', 'Pastikan koneksi internet stabil'),
                 _guideItem(
-                    '🏝️', 'Kerjakan dengan jujur, semangat anak Morotai!'),
+                  '🏝️',
+                  'Kerjakan dengan jujur, semangat anak Morotai!',
+                ),
               ],
             ),
           ),
@@ -863,12 +892,9 @@ class _UjianDetailPageState extends State<UjianDetailPage>
                 borderRadius: BorderRadius.circular(4),
                 child: LinearProgressIndicator(
                   value: progress,
-                  backgroundColor:
-                      MorotaiColors.shallows.withOpacity(0.3),
+                  backgroundColor: MorotaiColors.shallows.withOpacity(0.3),
                   valueColor: AlwaysStoppedAnimation<Color>(
-                    progress == 1.0
-                        ? MorotaiColors.palm
-                        : MorotaiColors.sky,
+                    progress == 1.0 ? MorotaiColors.palm : MorotaiColors.sky,
                   ),
                   minHeight: 5,
                 ),
@@ -945,15 +971,27 @@ class _UjianDetailPageState extends State<UjianDetailPage>
                       color: MorotaiColors.shallows.withOpacity(0.35),
                     ),
                   ),
-                  child: Text(
-                    q['question_text'] ?? '-',
-                    style: const TextStyle(
-                      color: MorotaiColors.textWhite,
-                      fontSize: 15,
-                      height: 1.6,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+                  child: GestureDetector(
+  onLongPress: () {
+    HapticFeedback.mediumImpact();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Row(
+          children: [
+            Icon(Icons.lock_rounded, color: Colors.white, size: 16),
+            SizedBox(width: 8),
+            Text('Soal tidak bisa disalin 🔒'),
+          ],
+        ),
+        backgroundColor: MorotaiColors.coral.withOpacity(0.9),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  },
+  child: CkEditorContent(html: q['question_text'] ?? '-'),
+),
                 ),
                 const SizedBox(height: 14),
 
@@ -997,10 +1035,9 @@ class _UjianDetailPageState extends State<UjianDetailPage>
 
   // optionsMap: {"A": "hewan liar", "B": "hewan kaki 2", ...}
   // _answers[qId] menyimpan KEY ("A", "B", dst) → dikirim ke API
-  List<Widget> _buildPilihanGanda(
-      Map<String, String> optionsMap, String qId) {
+  List<Widget> _buildPilihanGanda(Map<String, String> optionsMap, String qId) {
     return optionsMap.entries.map((entry) {
-      final key = entry.key;   // "A", "B", "C", "D"
+      final key = entry.key; // "A", "B", "C", "D"
       final text = entry.value; // "hewan liar", dst
       final isSelected = _answers[qId] == key;
 
@@ -1040,8 +1077,9 @@ class _UjianDetailPageState extends State<UjianDetailPage>
                   child: Text(
                     key,
                     style: TextStyle(
-                      color:
-                          isSelected ? Colors.white : MorotaiColors.textMuted,
+                      color: isSelected
+                          ? Colors.white
+                          : MorotaiColors.textMuted,
                       fontWeight: FontWeight.w700,
                       fontSize: 13,
                     ),
@@ -1050,17 +1088,18 @@ class _UjianDetailPageState extends State<UjianDetailPage>
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    color: isSelected
-                        ? MorotaiColors.textWhite
-                        : MorotaiColors.textMuted,
-                    fontSize: 14,
-                    fontWeight:
-                        isSelected ? FontWeight.w600 : FontWeight.w400,
-                  ),
-                ),
+                child: CkEditorContent(html: text),
+
+                // child: Text(
+                //   text,
+                //   style: TextStyle(
+                //     color: isSelected
+                //         ? MorotaiColors.textWhite
+                //         : MorotaiColors.textMuted,
+                //     fontSize: 14,
+                //     fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                //   ),
+                // ),
               ),
               if (isSelected)
                 const Icon(
@@ -1104,7 +1143,8 @@ class _UjianDetailPageState extends State<UjianDetailPage>
           child: Row(
             children: [
               Expanded(
-                child: Text(
+                child:
+                 Text(
                   label,
                   style: TextStyle(
                     color: isSelected
@@ -1161,8 +1201,7 @@ class _UjianDetailPageState extends State<UjianDetailPage>
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide:
-              const BorderSide(color: MorotaiColors.lagoon, width: 1.5),
+          borderSide: const BorderSide(color: MorotaiColors.lagoon, width: 1.5),
         ),
       ),
     );
@@ -1177,8 +1216,7 @@ class _UjianDetailPageState extends State<UjianDetailPage>
       decoration: BoxDecoration(
         color: MorotaiColors.deep,
         border: Border(
-          top: BorderSide(
-              color: MorotaiColors.shallows.withOpacity(0.25)),
+          top: BorderSide(color: MorotaiColors.shallows.withOpacity(0.25)),
         ),
       ),
       child: SafeArea(
@@ -1253,8 +1291,7 @@ class _UjianDetailPageState extends State<UjianDetailPage>
             Expanded(
               child: isLast
                   ? ElevatedButton.icon(
-                      onPressed:
-                          _submitting ? null : () => _submitUjian(),
+                      onPressed: _submitting ? null : () => _submitUjian(),
                       icon: _submitting
                           ? const SizedBox(
                               width: 13,
@@ -1265,19 +1302,16 @@ class _UjianDetailPageState extends State<UjianDetailPage>
                               ),
                             )
                           : const Icon(Icons.send_rounded, size: 15),
-                      label:
-                          Text(_submitting ? 'Mengirim...' : 'Submit'),
+                      label: Text(_submitting ? 'Mengirim...' : 'Submit'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: MorotaiColors.palm,
                         foregroundColor: Colors.white,
                         elevation: 0,
-                        padding:
-                            const EdgeInsets.symmetric(vertical: 11),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        textStyle: const TextStyle(
-                            fontWeight: FontWeight.w700),
+                        textStyle: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     )
                   : ElevatedButton.icon(
@@ -1294,13 +1328,11 @@ class _UjianDetailPageState extends State<UjianDetailPage>
                         backgroundColor: MorotaiColors.lagoon,
                         foregroundColor: Colors.white,
                         elevation: 0,
-                        padding:
-                            const EdgeInsets.symmetric(vertical: 11),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        textStyle: const TextStyle(
-                            fontWeight: FontWeight.w700),
+                        textStyle: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
             ),
@@ -1343,8 +1375,7 @@ class _UjianDetailPageState extends State<UjianDetailPage>
             Flexible(
               child: GridView.builder(
                 shrinkWrap: true,
-                gridDelegate:
-                    const SliverGridDelegateWithFixedCrossAxisCount(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 5,
                   mainAxisSpacing: 8,
                   crossAxisSpacing: 8,
@@ -1364,15 +1395,15 @@ class _UjianDetailPageState extends State<UjianDetailPage>
                         color: isCurrent
                             ? MorotaiColors.lagoon
                             : isAnswered
-                                ? MorotaiColors.palm.withOpacity(0.2)
-                                : MorotaiColors.shallows.withOpacity(0.2),
+                            ? MorotaiColors.palm.withOpacity(0.2)
+                            : MorotaiColors.shallows.withOpacity(0.2),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
                           color: isCurrent
                               ? MorotaiColors.lagoon
                               : isAnswered
-                                  ? MorotaiColors.palm.withOpacity(0.5)
-                                  : MorotaiColors.shallows.withOpacity(0.3),
+                              ? MorotaiColors.palm.withOpacity(0.5)
+                              : MorotaiColors.shallows.withOpacity(0.3),
                         ),
                       ),
                       child: Center(
@@ -1382,8 +1413,8 @@ class _UjianDetailPageState extends State<UjianDetailPage>
                             color: isCurrent
                                 ? Colors.white
                                 : isAnswered
-                                    ? MorotaiColors.palm
-                                    : MorotaiColors.textMuted,
+                                ? MorotaiColors.palm
+                                : MorotaiColors.textMuted,
                             fontWeight: FontWeight.w700,
                             fontSize: 13,
                           ),
@@ -1400,11 +1431,9 @@ class _UjianDetailPageState extends State<UjianDetailPage>
               children: [
                 _legendDot(MorotaiColors.lagoon, 'Saat ini'),
                 const SizedBox(width: 14),
-                _legendDot(
-                    MorotaiColors.palm.withOpacity(0.6), 'Dijawab'),
+                _legendDot(MorotaiColors.palm.withOpacity(0.6), 'Dijawab'),
                 const SizedBox(width: 14),
-                _legendDot(
-                    MorotaiColors.shallows.withOpacity(0.4), 'Belum'),
+                _legendDot(MorotaiColors.shallows.withOpacity(0.4), 'Belum'),
               ],
             ),
             const SizedBox(height: 6),
@@ -1429,8 +1458,7 @@ class _UjianDetailPageState extends State<UjianDetailPage>
         const SizedBox(width: 5),
         Text(
           label,
-          style: const TextStyle(
-              color: MorotaiColors.textMuted, fontSize: 11),
+          style: const TextStyle(color: MorotaiColors.textMuted, fontSize: 11),
         ),
       ],
     );
@@ -1468,8 +1496,7 @@ class _UjianDetailPageState extends State<UjianDetailPage>
           const SizedBox(height: 14),
           const Text(
             'Memuat ujian... 🌊',
-            style:
-                TextStyle(color: MorotaiColors.textMuted, fontSize: 13),
+            style: TextStyle(color: MorotaiColors.textMuted, fontSize: 13),
           ),
         ],
       ),
@@ -1528,10 +1555,9 @@ class _WavePainter extends CustomPainter {
     final path = Path();
     path.moveTo(0, size.height * 0.6);
     for (double x = 0; x <= size.width; x++) {
-      final y = size.height * 0.6 +
-          math.sin(
-                  (x / size.width * 2 * math.pi) +
-                      (progress * 2 * math.pi)) *
+      final y =
+          size.height * 0.6 +
+          math.sin((x / size.width * 2 * math.pi) + (progress * 2 * math.pi)) *
               size.height *
               0.2;
       path.lineTo(x, y);
